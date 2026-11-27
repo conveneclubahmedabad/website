@@ -15,10 +15,12 @@
 
 # next.js
 /.next/
+/.next-build/
 /out/
 
 # production
 /build
+/.convene-data/
 
 # misc
 .DS_Store
