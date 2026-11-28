@@ -107,7 +107,7 @@ const blobStorage: Storage = {
 
 // ------------------------------------------------------------- Local files
 
-const fsRoot = () => resolve(process.env.CONVENE_DATA_DIR || ".convene-data");
+const fsRoot = () => resolve(/* turbopackIgnore: true */ process.env.CONVENE_DATA_DIR || ".convene-data");
 
 function fsPath(key: string) {
   const root = fsRoot();

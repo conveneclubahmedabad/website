@@ -80,7 +80,7 @@ async function loadManagers(): Promise<ManagerUser[]> {
   const fromEnv = envManager();
   if (fromEnv) managers.push(fromEnv);
   try {
-    const data = JSON.parse(await readFile(resolve(process.env.CONVENE_DATA_DIR || ".convene-data", "users.json"), "utf8"));
+    const data = JSON.parse(await readFile(resolve(/* turbopackIgnore: true */ process.env.CONVENE_DATA_DIR || ".convene-data", "users.json"), "utf8"));
     if (Array.isArray(data.users)) {
       for (const user of data.users as ManagerUser[]) {
         if (!managers.some((entry) => entry.username.toLowerCase() === user.username.toLowerCase())) managers.push(user);
