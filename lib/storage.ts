@@ -4,7 +4,7 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 import { BlobPreconditionFailedError, del, get, list, put } from "@vercel/blob";
 
 /**
- * Key/value file storage for events and images.
+ * Key/value file storage for events & images.
  *
  * - Production (Vercel): a **private** Vercel Blob store, used whenever the store is connected to the
  *   project — either BLOB_READ_WRITE_TOKEN, or BLOB_STORE_ID with Vercel's automatic OIDC token.
