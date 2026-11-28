@@ -8,6 +8,7 @@ import { eventDate, eventImageUrl, eventTimeRange, listEvents, type ClubEvent } 
 import { ConfirmSubmit } from "@/components/ConfirmSubmit";
 import { storageReady } from "@/lib/storage";
 import { AdminImageInput } from "@/components/AdminImageInput";
+import { Wordmark } from "@/components/Wordmark";
 
 export const metadata: Metadata = {
   title: "Event manager | Convene Club",
@@ -235,10 +236,7 @@ export default function Admin({ searchParams }: PageProps<"/admin">) {
   return (
     <div className="club-shell">
       <header className="club-wrap club-header">
-        <Link className="club-wordmark" href="/">
-          <Image src="/convene-logo.png" alt="" width={32} height={32} />
-          <span className="club-wordmark-name">Convene Club</span>
-        </Link>
+        <Wordmark />
         <Link className="club-admin-viewsite" href="/" prefetch={false}>View site <ExternalLink aria-hidden="true" /></Link>
       </header>
       <main className="club-wrap club-admin">

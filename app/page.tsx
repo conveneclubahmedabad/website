@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { ClubRevealCard, ClubScrollRevealProvider } from "@/components/ClubScrollReveal";
 import { HeroScroll } from "@/components/ClubEffects";
+import { FullLogo, Wordmark } from "@/components/Wordmark";
 import { Clock, MapPin, Users } from "lucide-react";
 import { InstagramIcon, LinkedInIcon, WhatsAppIcon } from "@/components/SocialIcons";
 import { decemberMeetup, eventDate, eventImageUrl, eventIso, eventTimeRange, listPublicEvents, type ClubEvent } from "@/lib/club-events";
@@ -185,10 +186,7 @@ export default function Home() {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(siteJsonLd) }} />
       <a className="club-skip" href="#main">Skip to content</a>
       <header className="club-wrap club-header">
-        <Link className="club-wordmark" href="/">
-          <Image src="/convene-logo.png" alt="" width={32} height={32} />
-          <span className="club-wordmark-name">Convene Club</span>
-        </Link>
+        <Wordmark />
         <nav aria-label="Main navigation">
           <a href="#about">About</a>
           <a href="#events">Events</a>
@@ -231,10 +229,7 @@ export default function Home() {
       <footer className="club-footer" id="community" aria-labelledby="community-heading">
         <div className="club-wrap club-footer-grid">
           <div className="club-footer-brand">
-            <Link className="club-wordmark" href="/">
-              <Image src="/convene-logo.png" alt="" width={32} height={32} />
-              <span className="club-wordmark-name">Convene Club</span>
-            </Link>
+            <FullLogo />
             <p>Where ideas meet. Founders and students in {site.city} sharing what they build, pitching ideas, and finding mentors.</p>
             <p className="club-footer-note"><Users aria-hidden="true" />{site.membership}</p>
           </div>

@@ -33,7 +33,10 @@ html, body { background: var(--club-bg); }
 .club-header nav { display: flex; gap: clamp(1.2rem, 4vw, 2.6rem); }
 .club-header a:hover, .club-footer a:not(.club-button):hover { color: var(--club-mint); }
 .club-wordmark { display: inline-flex; align-items: center; gap: .55rem; font-size: 1.45rem; font-weight: 750; letter-spacing: -.06em; white-space: nowrap; }
-.club-wordmark img { width: 2rem; height: 2rem; object-fit: contain; }
+.club-logo-tile { display: inline-grid; flex: none; place-items: center; width: 2.25rem; height: 2.25rem; }
+.club-logo-tile img { width: 2.25rem; height: 2.25rem; object-fit: contain; }
+.club-footer-logo { display: inline-block; justify-self: start; }
+.club-footer-logo img { display: block; width: 12rem; height: auto; }
 .club-wordmark-name { color: var(--club-text); }
 .club-kicker { display: block; color: var(--club-violet); font-size: .875rem; font-weight: 650; letter-spacing: .075em; }
 
@@ -430,7 +433,7 @@ html, body { background: var(--club-bg); }
   .club-header { gap: .5rem; }
   .club-header nav { gap: .65rem; font-size: .8rem; }
   .club-wordmark { gap: .35rem; font-size: 1.1rem; }
-  .club-wordmark img { width: 1.65rem; height: 1.65rem; }
+  .club-logo-tile, .club-logo-tile img { width: 1.85rem; height: 1.85rem; }
 }
 
 @media (max-width: 440px) {

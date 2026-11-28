@@ -33,6 +33,7 @@ export const metadata: Metadata = {
     follow: true,
     googleBot: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1, "max-video-preview": -1 },
   },
+  verification: { google: "ZO2eZEs47gbdXQD6sA0YqbZ1L7USqBt3ragGe2J_o70" },
   other: { "geo.region": `${site.country}-GJ`, "geo.placename": site.city },
 };
 

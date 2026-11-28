@@ -63,7 +63,7 @@ Site name, description, city, membership note and social links live in `lib/site
 
 ## Website assets
 
-The official JPG in `public/logo.jpg` is preserved as uploaded. Its mark is isolated as a transparent PNG in `public/convene-logo.png`, with a compact favicon at `app/icon.png`. The three illustrations in `public/` were made with ImageGen in a charcoal, lavender and mint risograph style and are labeled as illustrations on the site.
+Logos: `public/logo-mark-dark.png` (star mark) and `public/logo-full-dark.png` (full "Convene Club · Ahmedabad" logo) are transparent, reversed versions of the club artwork for the dark site: navy is shown as white, blue and orange are unchanged. Favicons, app icons and the share image use the same reversed logo on the site background `#100d18`. The three illustrations in `public/` were made with ImageGen and are labeled as illustrations on the site.
 
 The hero uses a CSS scroll-driven scene (Convene Club → Where Ideas Meet → Opportunities & Innovation) with the locally edited React Bits `ParticleText.jsx`. Titles are server-rendered; the particle canvas loads after the page is idle and is skipped when reduced motion is preferred.
 
