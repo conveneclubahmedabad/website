@@ -29,6 +29,7 @@ export const site = {
     whatsapp: "https://chat.whatsapp.com/B9FNnTv9E2pL8lyEAtuGei",
     linkedin: "https://www.linkedin.com/company/145518833",
     instagram: "https://www.instagram.com/conveneclubahmedabad/",
+    reddit: "https://www.reddit.com/r/convenclubahmedabad/",
   },
   keywords: [
     "Convene Club",

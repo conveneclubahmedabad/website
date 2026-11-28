@@ -5,7 +5,7 @@ import { ClubRevealCard, ClubScrollRevealProvider } from "@/components/ClubScrol
 import { HeroScroll } from "@/components/ClubEffects";
 import { FullLogo, Wordmark } from "@/components/Wordmark";
 import { Clock, MapPin, Users } from "lucide-react";
-import { InstagramIcon, LinkedInIcon, WhatsAppIcon } from "@/components/SocialIcons";
+import { InstagramIcon, LinkedInIcon, RedditIcon, WhatsAppIcon } from "@/components/SocialIcons";
 import { decemberMeetup, eventDate, eventImageUrl, eventIso, eventTimeRange, listPublicEvents, type ClubEvent } from "@/lib/club-events";
 import { absoluteUrl, jsonLd, site } from "@/lib/site";
 
@@ -154,7 +154,7 @@ const siteJsonLd = {
       logo: { "@type": "ImageObject", url: absoluteUrl("/icon-512.png"), width: 512, height: 512 },
       description: site.description,
       slogan: site.tagline,
-      sameAs: [site.social.linkedin, site.social.instagram],
+      sameAs: [site.social.linkedin, site.social.instagram, site.social.reddit],
       areaServed: { "@type": "City", name: site.city },
     },
     {
@@ -242,6 +242,7 @@ export default function Home() {
             <ul className="club-social" aria-label="Convene Club on social media">
               <li><a href={site.social.linkedin} target="_blank" rel="noopener noreferrer"><LinkedInIcon /><span>LinkedIn</span></a></li>
               <li><a href={site.social.instagram} target="_blank" rel="noopener noreferrer"><InstagramIcon /><span>Instagram</span></a></li>
+              <li><a href={site.social.reddit} target="_blank" rel="noopener noreferrer"><RedditIcon /><span>Reddit</span></a></li>
             </ul>
           </div>
           <nav className="club-footer-links" aria-label="Footer">
@@ -250,6 +251,7 @@ export default function Home() {
               <li><a href="#events">Club events</a></li>
               <li><a href="#about">What happens at Convene</a></li>
               <li><a href={site.social.whatsapp} target="_blank" rel="noopener noreferrer">WhatsApp community</a></li>
+              <li><a href={site.social.reddit} target="_blank" rel="noopener noreferrer">Reddit community</a></li>
             </ul>
           </nav>
         </div>

@@ -44,6 +44,7 @@ ${events.length ? events.map(eventLine).join("\n") : "- No events are listed rig
 - [WhatsApp community](${site.social.whatsapp}): Join for meetup announcements
 - [LinkedIn](${site.social.linkedin}): Convene Club company page
 - [Instagram](${site.social.instagram}): @conveneclubahmedabad
+- [Reddit](${site.social.reddit}): r/convenclubahmedabad community discussions
 
 ## Optional
 

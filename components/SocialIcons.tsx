@@ -29,6 +29,21 @@ export function LinkedInIcon(props: SVGProps<SVGSVGElement>) {
   );
 }
 
+export function RedditIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg {...base} {...props}>
+      <ellipse cx="12" cy="14.5" rx="8" ry="5.5" />
+      <path d="M12 9l1.4-5 3.6.7" />
+      <circle cx="18.6" cy="4.6" r="1.5" />
+      <circle cx="4.6" cy="10.4" r="1.6" />
+      <circle cx="19.4" cy="10.4" r="1.6" />
+      <circle cx="9" cy="13.6" r=".7" fill="currentColor" stroke="none" />
+      <circle cx="15" cy="13.6" r=".7" fill="currentColor" stroke="none" />
+      <path d="M9.5 16.6c1.5 1 3.5 1 5 0" />
+    </svg>
+  );
+}
+
 export function InstagramIcon(props: SVGProps<SVGSVGElement>) {
   return (
     <svg {...base} {...props}>
