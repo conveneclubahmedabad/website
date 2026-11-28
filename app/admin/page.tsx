@@ -6,6 +6,7 @@ import { Archive, ArchiveRestore, CalendarDays, Clock, ExternalLink, LogOut, Map
 import { adminSetupStatus, hasManagerAccounts, isManager } from "@/lib/club-admin";
 import { eventDate, eventImageUrl, eventTimeRange, listEvents, type ClubEvent } from "@/lib/club-events";
 import { ConfirmSubmit } from "@/components/ConfirmSubmit";
+import { storageReady } from "@/lib/storage";
 import { AdminImageInput } from "@/components/AdminImageInput";
 
 export const metadata: Metadata = {
@@ -170,6 +171,13 @@ async function ManagerPanel({ searchParams }: Pick<PageProps<"/admin">, "searchP
         <label>Password<input name="password" type="password" autoComplete="current-password" required maxLength={256} /></label>
         <button type="submit" className="club-button">Sign in</button>
       </form>
+    </div>
+  );
+
+  if (!storageReady()) return (
+    <div className="club-admin-card" role="alert">
+      <h2>Connect the Blob store</h2>
+      <p>Events can’t be saved yet. In Vercel, open Storage, connect the private Blob store to this project for Production, then redeploy.</p>
     </div>
   );
 

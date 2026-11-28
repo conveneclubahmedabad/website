@@ -6,7 +6,8 @@ import { BlobPreconditionFailedError, del, get, list, put } from "@vercel/blob";
 /**
  * Key/value file storage for events and images.
  *
- * - Production (Vercel): a **private** Vercel Blob store, used whenever BLOB_READ_WRITE_TOKEN is set.
+ * - Production (Vercel): a **private** Vercel Blob store, used whenever the store is connected to the
+ *   project — either BLOB_READ_WRITE_TOKEN, or BLOB_STORE_ID with Vercel's automatic OIDC token.
  * - Local development: files under CONVENE_DATA_DIR (default `.convene-data`).
  *   Set CONVENE_STORAGE=fs to force local files even when a Blob token is present
  *   (e.g. after `vercel env pull`, so local testing never touches production data).
@@ -173,9 +174,16 @@ const fsStorage: Storage = {
   },
 };
 
+const blobConfigured = () => !!(process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID);
+
 export function storage(): Storage {
   const forced = process.env.CONVENE_STORAGE;
   if (forced === "fs") return fsStorage;
-  if (forced === "blob" || process.env.BLOB_READ_WRITE_TOKEN) return blobStorage;
+  if (forced === "blob" || blobConfigured()) return blobStorage;
   return fsStorage;
+}
+
+/** On Vercel the disk is read-only and temporary, so saving events requires a connected Blob store. */
+export function storageReady() {
+  return !(process.env.VERCEL && storage().kind === "fs");
 }
