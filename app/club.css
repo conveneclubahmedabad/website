@@ -333,6 +333,9 @@ html, body { background: var(--club-bg); }
 .club-admin-form fieldset p { color: var(--club-muted); font-size: .9375rem; }
 .club-admin-uploads { display: grid; gap: .75rem; }
 .club-upload { display: grid; grid-template-columns: 1fr 1fr; gap: .7rem; }
+.club-upload-note { color: var(--club-muted); font-size: .8125rem; font-weight: 500; }
+.club-upload-note--ok { color: var(--club-mint); }
+.club-upload-note--error { color: #ffb7b7; }
 .club-admin-form-actions { display: flex; flex-wrap: wrap; gap: .75rem; }
 .club-admin-status { padding: .8rem 1rem; border: 1px solid #b6f2d255; border-left: 3px solid var(--club-mint); border-radius: .5rem; background: #b6f2d212; margin-bottom: 1rem; }
 .club-admin-status--error { border-color: #ffb7b755; border-left-color: #ffb7b7; background: #ffb7b712; }

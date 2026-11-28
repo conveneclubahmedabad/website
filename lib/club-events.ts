@@ -1,14 +1,14 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
 import { cacheLife, cacheTag } from "next/cache";
+import { storage, StorageConflictError } from "@/lib/storage";
 
 export type ClubEvent = {
   id: string;
   title: string;
   date: string;
   description: string;
-  images: { alt: string }[];
+  /** `file` is the image's name inside the event folder; older events without it use `<index>.webp`. */
+  images: { alt: string; file?: string }[];
   /** "HH:MM", 24-hour, local Ahmedabad time */
   startTime?: string;
   endTime?: string;
@@ -42,24 +42,40 @@ export const decemberMeetup: ClubEvent = {
 };
 
 const eventIdPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
-const directory = () => resolve(process.env.CONVENE_DATA_DIR || ".convene-data", "events");
+const validId = (id: string) => eventIdPattern.test(id) || id === decemberMeetup.id;
+const eventKey = (id: string) => `events/${id}/event.json`;
+const imageFile = (event: ClubEvent, index: number) => event.images[index]?.file ?? `${index}.webp`;
+const imageKey = (event: ClubEvent, index: number) => `events/${event.id}/${imageFile(event, index)}`;
+const conflict = () => new Error("Event changed since it was loaded");
+
+type StoredEvent = { event: ClubEvent; etag: string } | null;
+
+async function readEvent(id: string): Promise<StoredEvent> {
+  const stored = await storage().readJson<ClubEvent>(eventKey(id));
+  return stored && { event: stored.data, etag: stored.etag };
+}
+
+/** Write an event, failing with a "changed" error if someone else saved it first. */
+async function writeEvent(event: ClubEvent, previous: StoredEvent) {
+  try {
+    await storage().writeJson(eventKey(event.id), event, previous ? { ifMatch: previous.etag } : { ifAbsent: true });
+  } catch (error) {
+    throw error instanceof StorageConflictError ? conflict() : error;
+  }
+}
 
 export async function listEvents(includeRemoved = false) {
-  const root = directory();
-  const entries = await readdir(root).catch((error: NodeJS.ErrnoException) => {
-    if (error.code === "ENOENT") return [];
-    throw error;
-  });
-  const saved = await Promise.all(entries.filter((name) => eventIdPattern.test(name) || name === decemberMeetup.id).map(async (id) => (
-    JSON.parse(await readFile(join(root, id, "event.json"), "utf8")) as ClubEvent
-  )));
+  const keys = await storage().list("events/");
+  const ids = [...new Set(keys.map((key) => key.split("/")).filter((parts) => parts.length === 3 && parts[2] === "event.json")
+    .map((parts) => parts[1]).filter(validId))];
+  const saved = (await Promise.all(ids.map(async (id) => (await readEvent(id))?.event))).filter((event): event is ClubEvent => !!event);
   const seed = saved.find((event) => event.id === decemberMeetup.id) ?? decemberMeetup;
   return [seed, ...saved.filter((event) => event.id !== decemberMeetup.id)]
     .filter((event) => !event.deleted && (includeRemoved || !event.removed))
     .sort((first, second) => first.date.localeCompare(second.date));
 }
 
-/** Public (non-removed) events, cached so the landing page can be served from the static shell. */
+/** Public (non-archived) events, cached so the landing page can be served from the static shell. */
 export async function listPublicEvents() {
   "use cache";
   cacheLife("hours");
@@ -73,36 +89,14 @@ export function eventImageUrl(event: ClubEvent, index: number) {
   return `/event-images/${event.id}/${index}${version}`;
 }
 
+/** Archive (removed = true) or unarchive an event. */
 export async function setEventRemoved(id: string, removed: boolean, expectedUpdatedAt: string) {
-  const root = directory();
-  const path = join(root, id, "event.json");
-  const current = await readFile(path, "utf8").then((data) => JSON.parse(data) as ClubEvent & { updatedAt?: string })
-    .catch((error: NodeJS.ErrnoException) => error.code === "ENOENT" ? null : Promise.reject(error));
-  if (!current) {
-    if (id !== decemberMeetup.id) throw new Error("Event not found");
-    if (expectedUpdatedAt !== "") throw new Error("Event changed since it was loaded");
-  } else if (current.updatedAt !== expectedUpdatedAt) {
-    throw new Error("Event changed since it was loaded");
-  }
-  const event = { ...(current ?? decemberMeetup), removed, updatedAt: new Date().toISOString() };
-  await mkdir(root, { recursive: true, mode: 0o700 });
-  const temporary = join(root, `.status-${id}-${randomUUID()}.tmp`);
-  await writeFile(temporary, JSON.stringify(event));
-  if (current) {
-    const previous = join(root, `.status-${id}-${randomUUID()}.previous`);
-    await rename(path, previous);
-    try {
-      await rename(temporary, path);
-      await rm(previous, { force: true });
-    } catch (error) {
-      await rename(previous, path);
-      await rm(temporary, { force: true });
-      throw error;
-    }
-  } else {
-    await mkdir(join(root, id), { recursive: true, mode: 0o700 });
-    await rename(temporary, path);
-  }
+  if (!validId(id)) throw new Error("Event not found");
+  const current = await readEvent(id);
+  if (!current && id !== decemberMeetup.id) throw new Error("Event not found");
+  if ((current?.event.updatedAt ?? "") !== expectedUpdatedAt) throw conflict();
+  const event: ClubEvent = { ...(current?.event ?? decemberMeetup), removed, updatedAt: new Date().toISOString() };
+  await writeEvent(event, current);
   return event;
 }
 
@@ -113,75 +107,66 @@ export async function saveEvent(
   removeImages: number[],
   expectedUpdatedAt?: string,
 ) {
-  const root = directory();
-  await mkdir(root, { recursive: true, mode: 0o700 });
+  if (id && !validId(id)) throw new Error("Invalid event ID");
   const eventId = id ?? randomUUID();
-  if (id && !eventIdPattern.test(id) && id !== decemberMeetup.id) throw new Error("Invalid event ID");
-  const destination = join(root, eventId);
-  const current = await readFile(join(destination, "event.json"), "utf8")
-    .then((data) => JSON.parse(data) as ClubEvent & { updatedAt?: string })
-    .catch((error: NodeJS.ErrnoException) => error.code === "ENOENT" ? null : Promise.reject(error));
-  const seedFallback = id === decemberMeetup.id && !current;
-  if (id && !current && !seedFallback) throw new Error("Event not found");
-  if (id && !seedFallback && current?.updatedAt !== expectedUpdatedAt) throw new Error("Event changed since it was loaded");
-  if (seedFallback && expectedUpdatedAt !== "") throw new Error("Event changed since it was loaded");
-  const staging = await mkdtemp(join(root, ".pending-"));
-  const retained = current?.images ?? (id === decemberMeetup.id ? decemberMeetup.images : []);
-  const nextImages = retained.filter((_, index) => !removeImages.includes(index)).map((image) => ({ ...image }));
-  for (const image of images) {
-    if (nextImages.length >= 3) throw new Error("At most three event images are allowed");
-    nextImages.push({ alt: image.alt });
-  }
-  const removed = new Set(removeImages);
-  const imageSources = retained.map((_, index) => index).filter((index) => !removed.has(index))
-    .map((index) => ({ existing: index }));
-  images.forEach((_, index) => imageSources.push({ existing: -1 - index }));
+  const current = id ? await readEvent(id) : null;
+  if (id && !current && id !== decemberMeetup.id) throw new Error("Event not found");
+  if (id && (current?.event.updatedAt ?? "") !== (expectedUpdatedAt ?? "")) throw conflict();
+
+  const base = current?.event ?? (id === decemberMeetup.id ? decemberMeetup : null);
+  const retained = (base?.images ?? []).map((image, index) => ({ ...image, file: imageFile(base!, index) }));
+  const kept = retained.filter((_, index) => !removeImages.includes(index));
+  const dropped = retained.filter((_, index) => removeImages.includes(index));
+  if (kept.length + images.length > 3) throw new Error("At most three event images are allowed");
+
+  // New images get unique names, so nothing already published is ever overwritten.
+  const added = images.map((image) => ({ alt: image.alt, file: `${randomUUID()}.webp`, bytes: image.bytes }));
+  const store = storage();
   try {
+    await Promise.all(added.map((image) => store.writeBytes(`events/${eventId}/${image.file}`, image.bytes, "image/webp")));
     const event: ClubEvent = {
-      ...details, id: eventId, images: nextImages, removed: current?.removed ?? false, updatedAt: new Date().toISOString(),
+      ...details,
+      id: eventId,
+      images: [...kept, ...added.map(({ alt, file }) => ({ alt, file }))],
+      removed: current?.event.removed ?? false,
+      updatedAt: new Date().toISOString(),
     };
-    for (let index = 0; index < nextImages.length; index++) {
-      const source = imageSources[index];
-      if (source.existing < 0) await writeFile(join(staging, `${index}.webp`), images[-1 - source.existing].bytes);
-      else await writeFile(join(staging, `${index}.webp`), await readFile(join(destination, `${source.existing}.webp`)));
-    }
-    await writeFile(join(staging, "event.json"), JSON.stringify(event));
-    if (current) {
-      const previous = join(root, `.previous-${eventId}`);
-      await rename(destination, previous);
-      try {
-        await rename(staging, destination);
-        await rm(previous, { recursive: true, force: true });
-      } catch (error) {
-        await rename(previous, destination);
-        throw error;
-      }
-    } else await rename(staging, destination);
+    await writeEvent(event, current);
+    await store.remove(dropped.map((image) => `events/${eventId}/${image.file}`)).catch((error) => {
+      console.error("Convene: could not remove replaced event images", error);
+    });
     return event;
   } catch (error) {
-    await rm(staging, { recursive: true, force: true });
+    await store.remove(added.map((image) => `events/${eventId}/${image.file}`)).catch(() => {});
     throw error;
   }
 }
 
 /** Permanently delete an event and its images. The built-in seed event is replaced by a tombstone. */
 export async function deleteEvent(id: string, expectedUpdatedAt: string) {
-  if (!eventIdPattern.test(id) && id !== decemberMeetup.id) throw new Error("Invalid event ID");
-  const root = directory();
-  const destination = join(root, id);
-  const current = await readFile(join(destination, "event.json"), "utf8")
-    .then((data) => JSON.parse(data) as ClubEvent)
-    .catch((error: NodeJS.ErrnoException) => error.code === "ENOENT" ? null : Promise.reject(error));
+  if (!validId(id)) throw new Error("Invalid event ID");
+  const current = await readEvent(id);
   if (!current && id !== decemberMeetup.id) throw new Error("Event not found");
-  if ((current?.updatedAt ?? "") !== expectedUpdatedAt) throw new Error("Event changed since it was loaded");
-  await mkdir(root, { recursive: true, mode: 0o700 });
-  const trash = join(root, `.deleted-${id}-${randomUUID()}`);
-  if (current) await rename(destination, trash);
+  if ((current?.event.updatedAt ?? "") !== expectedUpdatedAt) throw conflict();
+  const store = storage();
   if (id === decemberMeetup.id) {
-    await mkdir(destination, { recursive: true, mode: 0o700 });
-    await writeFile(join(destination, "event.json"), JSON.stringify({ ...decemberMeetup, deleted: true, updatedAt: new Date().toISOString() }));
+    await writeEvent({ ...decemberMeetup, deleted: true, updatedAt: new Date().toISOString() }, current);
+    const images = (await store.list(`events/${id}/`)).filter((key) => !key.endsWith("/event.json"));
+    await store.remove(images);
+    return;
   }
-  await rm(trash, { recursive: true, force: true });
+  // Remove the event record first so a partial failure never leaves a visible event without images.
+  await store.remove([eventKey(id)]);
+  await store.remove(await store.list(`events/${id}/`));
+}
+
+export async function readEventImage(id: string, index: string) {
+  if (!validId(id) || !/^[012]$/.test(index)) return null;
+  const current = await readEvent(id);
+  const event = current?.event;
+  const position = Number(index);
+  if (!event || event.deleted || position >= event.images.length) return null;
+  return storage().readBytes(imageKey(event, position));
 }
 
 const timeFormat = new Intl.DateTimeFormat("en-IN", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "UTC" });
@@ -196,14 +181,6 @@ export function eventTimeRange(event: Pick<ClubEvent, "startTime" | "endTime">) 
 /** ISO 8601 with India offset for structured data, or the plain date when no time is set. */
 export function eventIso(date: string, time?: string) {
   return time ? `${date}T${time}:00+05:30` : date;
-}
-
-export async function readEventImage(id: string, index: string) {
-  if ((!eventIdPattern.test(id) && id !== decemberMeetup.id) || !/^[012]$/.test(index)) return null;
-  return readFile(join(directory(), id, `${index}.webp`)).catch((error: NodeJS.ErrnoException) => {
-    if (error.code === "ENOENT") return null;
-    throw error;
-  });
 }
 
 export function eventDate(date: string) {

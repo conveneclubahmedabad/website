@@ -5,6 +5,8 @@ import { adminConfig, boundedForm, findManager, isManager, makeSession, sessionD
 import { deleteEvent, eventDate, eventsCacheTag, listEvents, saveEvent, setEventRemoved } from "@/lib/club-events";
 
 const maxImageBytes = 4 * 1024 * 1024;
+// Vercel rejects request bodies above 4.5 MB; the admin form resizes photos in the browser to stay under this.
+const maxUploadBytes = 4_400_000;
 
 function back(status?: string) {
   return new NextResponse(null, {
@@ -93,7 +95,7 @@ export async function POST(request: Request) {
   }
 
   if (intent !== "create" && intent !== "edit") return new Response(null, { status: 400 });
-  const form = await boundedForm(request, 3 * maxImageBytes + 32 * 1024);
+  const form = await boundedForm(request, maxUploadBytes);
   if (!form) return back("upload");
 
   const title = field(form, "title");

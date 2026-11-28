@@ -6,6 +6,7 @@ import { Archive, ArchiveRestore, CalendarDays, Clock, ExternalLink, LogOut, Map
 import { adminSetupStatus, hasManagerAccounts, isManager } from "@/lib/club-admin";
 import { eventDate, eventImageUrl, eventTimeRange, listEvents, type ClubEvent } from "@/lib/club-events";
 import { ConfirmSubmit } from "@/components/ConfirmSubmit";
+import { AdminImageInput } from "@/components/AdminImageInput";
 
 export const metadata: Metadata = {
   title: "Event manager | Convene Club",
@@ -17,7 +18,7 @@ const statuses: Record<string, { text: string; tone?: "error" }> = {
   details: { text: "Check the title, date, description, venue, address and access note — one of them is missing or too long.", tone: "error" },
   time: { text: "Use a valid start time. An end time needs a start time and must be later than it.", tone: "error" },
   links: { text: "Map and registration links must be full https:// URLs.", tone: "error" },
-  upload: { text: "Use a still JPEG, PNG, or WebP up to 4 MB for each upload, add alt text for each image, and keep at most three images.", tone: "error" },
+  upload: { text: "Use still JPEG, PNG, or WebP photos (4 MB total at most), add alt text for each one, and keep at most three images.", tone: "error" },
   storage: { text: "The event could not be saved. Try again.", tone: "error" },
   stale: { text: "This event changed or no longer exists. The list below is up to date — try again.", tone: "error" },
   created: { text: "Event published." },
@@ -35,7 +36,7 @@ function ImageUploads() {
     <div className="club-admin-uploads">
       {[1, 2, 3].map((index) => (
         <div className="club-upload" key={index}>
-          <label>Image {index}<input type="file" name={`image-${index}`} accept="image/jpeg,image/png,image/webp" /></label>
+          <AdminImageInput name={`image-${index}`} label={`Image ${index}`} />
           <label>Alt text for image {index}<input name={`alt-${index}`} maxLength={160} placeholder="Describe the photo" /></label>
         </div>
       ))}
@@ -105,7 +106,7 @@ function EventCard({ event, today }: { event: ClubEvent; today: string }) {
             ))}
             {!event.images.length && <p>No uploaded images. The site shows the club illustration instead.</p>}
           </fieldset>
-          <fieldset><legend>Add images <span className="club-hint">up to three in total · JPEG, PNG or WebP · 4 MB each</span></legend>
+          <fieldset><legend>Add images <span className="club-hint">up to three in total · JPEG, PNG or WebP · large photos are resized automatically</span></legend>
             <ImageUploads />
           </fieldset>
           <div className="club-admin-form-actions">
@@ -148,7 +149,8 @@ async function ManagerPanel({ searchParams }: Pick<PageProps<"/admin">, "searchP
   if (!await hasManagerAccounts()) return (
     <div className="club-admin-card" role="status">
       <h2>No manager accounts yet</h2>
-      <p>Create the first account in an interactive terminal with <code>npm run manager:add</code>. It creates the private <code>.convene-data/users.json</code> file and prompts for a username and hidden password.</p>
+      <p>On Vercel, run <code>npm run manager:hash</code> on your computer and add the printed <code>CONVENE_ADMIN_USERNAME</code> and <code>CONVENE_ADMIN_PASSWORD_HASH</code> environment variables, then redeploy.</p>
+      <p>For local development, run <code>npm run manager:add</code> instead. It creates the private <code>.convene-data/users.json</code> file.</p>
     </div>
   );
 
@@ -196,7 +198,7 @@ async function ManagerPanel({ searchParams }: Pick<PageProps<"/admin">, "searchP
         <summary><span className="club-admin-new-icon" aria-hidden="true"><Plus /></span><strong>Add an event</strong></summary>
         <form className="club-admin-form club-admin-form--flat" action="/admin/manage?intent=create" method="post" encType="multipart/form-data">
           <EventFields />
-          <fieldset><legend>Images <span className="club-hint">optional · up to three · JPEG, PNG or WebP · 4 MB each</span></legend>
+          <fieldset><legend>Images <span className="club-hint">optional · up to three · JPEG, PNG or WebP · large photos are resized automatically</span></legend>
             <ImageUploads />
           </fieldset>
           <div className="club-admin-form-actions">
