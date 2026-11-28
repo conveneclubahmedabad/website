@@ -1,10 +1,12 @@
 import Image from "next/image";
 import Link from "next/link";
-import { connection } from "next/server";
 import { Suspense } from "react";
 import { ClubRevealCard, ClubScrollRevealProvider } from "@/components/ClubScrollReveal";
 import { HeroScroll } from "@/components/ClubEffects";
-import { decemberMeetup, eventDate, listEvents, type ClubEvent } from "@/lib/club-events";
+import { Clock, MapPin, Users } from "lucide-react";
+import { InstagramIcon, LinkedInIcon, WhatsAppIcon } from "@/components/SocialIcons";
+import { decemberMeetup, eventDate, eventImageUrl, eventIso, eventTimeRange, listPublicEvents, type ClubEvent } from "@/lib/club-events";
+import { absoluteUrl, jsonLd, site } from "@/lib/site";
 
 const dateFormat = new Intl.DateTimeFormat("en", { dateStyle: "full", timeZone: "UTC" });
 const monthFormat = new Intl.DateTimeFormat("en", { month: "short", timeZone: "UTC" });
@@ -32,50 +34,155 @@ const activities = [
 
 function MeetupCard({ event, stagger }: { event: ClubEvent; stagger: number }) {
   const date = eventDate(event.date);
+  const time = eventTimeRange(event);
   return (
     <ClubRevealCard className="club-event" stagger={stagger}>
-      {event.id === decemberMeetup.id ? (
+      {event.images.length > 0 ? (
+        <div className={event.images.length > 1 ? "club-event-gallery" : undefined}>
+          {event.images.map(({ alt }, index) => (
+            <figure className="club-event-cover" key={index}>
+              <Image src={eventImageUrl(event, index)} alt={alt}
+                fill sizes={event.images.length > 1 && index > 0 ? "(max-width: 720px) 46vw, 300px" : "(max-width: 720px) 92vw, 600px"} />
+            </figure>
+          ))}
+        </div>
+      ) : event.id === decemberMeetup.id && (
         <figure className="club-event-cover">
           <Image src="/convene-meetup.webp" alt="Illustration of founders and students sharing startup ideas at a meetup"
             fill sizes="(max-width: 720px) 92vw, 600px" />
           <figcaption>Illustration</figcaption>
         </figure>
-      ) : event.images.length > 0 && (
-        <div className={event.images.length > 1 ? "club-event-gallery" : undefined}>
-          {event.images.map(({ alt }, index) => (
-            <figure className="club-event-cover" key={index}>
-              <Image src={`/event-images/${event.id}/${index}`} alt={alt}
-                fill unoptimized sizes="(max-width: 720px) 92vw, 600px" />
-            </figure>
-          ))}
-        </div>
       )}
       <div className="club-event-copy">
         <div className="club-event-date" aria-hidden="true">
           <span>{monthFormat.format(date)}</span>
           <strong>{date.getUTCDate()}</strong>
         </div>
-        <time className="club-kicker" dateTime={event.date}>{dateFormat.format(date)}</time>
+        <time className="club-kicker" dateTime={eventIso(event.date, event.startTime)}>{dateFormat.format(date)}</time>
         <h3>{event.title}</h3>
-        <p>{event.description}</p>
-        {event.id === decemberMeetup.id && (
-          <a className="club-button club-event-register" href="https://forms.gle/XXEV6Vo29oCNKLPs9" target="_blank" rel="noopener noreferrer">
-            Register for the meetup
-          </a>
+        {(time || event.venue || event.access) && (
+          <ul className="club-event-meta">
+            {time && <li><Clock aria-hidden="true" /><span>{time}</span></li>}
+            {event.venue && (
+              <li>
+                <MapPin aria-hidden="true" />
+                <span>
+                  {event.venue}{event.address && <span className="club-event-address">{event.address}</span>}
+                  {event.mapUrl && <a className="club-event-map" href={event.mapUrl} target="_blank" rel="noopener noreferrer">Open in Maps<span className="sr-only"> (opens in a new tab)</span></a>}
+                </span>
+              </li>
+            )}
+            {event.access && <li className="club-event-access"><Users aria-hidden="true" /><span>{event.access}</span></li>}
+          </ul>
         )}
+        <p>{event.description}</p>
+        <div className="club-event-actions">
+          {event.registerUrl && (
+            <a className="club-button" href={event.registerUrl} target="_blank" rel="noopener noreferrer">Register<span className="sr-only"> for {event.title} (opens in a new tab)</span></a>
+          )}
+          {!event.venue && event.mapUrl && (
+            <a className="club-button club-button--ghost" href={event.mapUrl} target="_blank" rel="noopener noreferrer"><MapPin aria-hidden="true" />Open in Maps</a>
+          )}
+          <a className="club-button club-button--ghost" href={site.social.whatsapp} target="_blank" rel="noopener noreferrer">
+            <WhatsAppIcon />Get updates on WhatsApp
+          </a>
+        </div>
       </div>
     </ClubRevealCard>
   );
 }
 
-async function Events() {
-  await connection();
-  return (await listEvents()).map((event, index) => <MeetupCard event={event} stagger={index} key={event.id} />);
+const organizationId = absoluteUrl("/#organization");
+
+function eventJsonLd(events: ClubEvent[]) {
+  return {
+    "@context": "https://schema.org",
+    "@graph": events.map((event) => ({
+      "@type": "Event",
+      "@id": absoluteUrl(`/#event-${event.id}`),
+      name: event.title,
+      description: event.description,
+      startDate: eventIso(event.date, event.startTime),
+      ...(event.endTime ? { endDate: eventIso(event.date, event.endTime) } : {}),
+      eventStatus: "https://schema.org/EventScheduled",
+      eventAttendanceMode: "https://schema.org/OfflineEventAttendanceMode",
+      url: absoluteUrl("/#events"),
+      image: event.images.length > 0
+        ? event.images.map((_, index) => absoluteUrl(eventImageUrl(event, index)))
+        : [absoluteUrl(event.id === decemberMeetup.id ? "/convene-meetup.webp" : "/opengraph-image.jpg")],
+      location: {
+        "@type": "Place",
+        name: event.venue || site.city,
+        address: {
+          "@type": "PostalAddress",
+          ...(event.address ? { streetAddress: event.address } : {}),
+          addressLocality: site.city, addressRegion: site.region, addressCountry: site.country,
+        },
+        ...(event.mapUrl ? { hasMap: event.mapUrl } : {}),
+      },
+      ...(event.access ? { audience: { "@type": "Audience", audienceType: event.access } } : {}),
+      organizer: { "@type": "Organization", "@id": organizationId, name: site.name, url: absoluteUrl("/") },
+      ...(event.registerUrl ? { offers: { "@type": "Offer", url: event.registerUrl, availability: "https://schema.org/InStock" } } : {}),
+    })),
+  };
 }
+
+async function Events() {
+  const events = await listPublicEvents();
+  return (
+    <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(eventJsonLd(events)) }} />
+      {events.length ? events.map((event, index) => <MeetupCard event={event} stagger={index} key={event.id} />) : (
+        <div className="club-event-empty">
+          <p>No events are scheduled right now. Join the WhatsApp community to hear about the next one first.</p>
+          <a className="club-button club-button--whatsapp" href={site.social.whatsapp} target="_blank" rel="noopener noreferrer"><WhatsAppIcon />Join on WhatsApp</a>
+        </div>
+      )}
+    </>
+  );
+}
+
+const siteJsonLd = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": organizationId,
+      name: site.name,
+      url: absoluteUrl("/"),
+      logo: { "@type": "ImageObject", url: absoluteUrl("/icon-512.png"), width: 512, height: 512 },
+      description: site.description,
+      slogan: site.tagline,
+      sameAs: [site.social.linkedin, site.social.instagram],
+      areaServed: { "@type": "City", name: site.city },
+    },
+    {
+      "@type": "WebSite",
+      "@id": absoluteUrl("/#website"),
+      name: site.name,
+      url: absoluteUrl("/"),
+      description: site.shortDescription,
+      inLanguage: "en-IN",
+      publisher: { "@id": organizationId },
+    },
+    {
+      "@type": "WebPage",
+      "@id": absoluteUrl("/#webpage"),
+      url: absoluteUrl("/"),
+      name: site.title,
+      description: site.description,
+      isPartOf: { "@id": absoluteUrl("/#website") },
+      about: { "@id": organizationId },
+      primaryImageOfPage: { "@type": "ImageObject", url: absoluteUrl("/opengraph-image.jpg") },
+      inLanguage: "en-IN",
+    },
+  ],
+};
 
 export default function Home() {
   return (
     <div className="club-shell">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(siteJsonLd) }} />
       <a className="club-skip" href="#main">Skip to content</a>
       <header className="club-wrap club-header">
         <Link className="club-wordmark" href="/">
@@ -85,6 +192,7 @@ export default function Home() {
         <nav aria-label="Main navigation">
           <a href="#about">About</a>
           <a href="#events">Events</a>
+          <a href="#community">Community</a>
         </nav>
       </header>
       <main id="main">
@@ -120,12 +228,40 @@ export default function Home() {
           </section>
         </ClubScrollRevealProvider>
       </main>
-      <footer className="club-wrap club-footer">
-        <Link className="club-wordmark" href="/">
-          <Image src="/convene-logo.png" alt="" width={32} height={32} />
-          <span className="club-wordmark-name">Convene Club</span>
-        </Link>
-        <Link href="/admin" prefetch={false}>Event manager</Link>
+      <footer className="club-footer" id="community" aria-labelledby="community-heading">
+        <div className="club-wrap club-footer-grid">
+          <div className="club-footer-brand">
+            <Link className="club-wordmark" href="/">
+              <Image src="/convene-logo.png" alt="" width={32} height={32} />
+              <span className="club-wordmark-name">Convene Club</span>
+            </Link>
+            <p>Where ideas meet. Founders and students in {site.city} sharing what they build, pitching ideas, and finding mentors.</p>
+            <p className="club-footer-note"><Users aria-hidden="true" />{site.membership}</p>
+          </div>
+          <div className="club-footer-community">
+            <h2 id="community-heading">Join the community</h2>
+            <p>Get meetup announcements and talk with members on WhatsApp.</p>
+            <a className="club-button club-button--whatsapp" href={site.social.whatsapp} target="_blank" rel="noopener noreferrer">
+              <WhatsAppIcon />Join on WhatsApp<span className="sr-only"> (opens in a new tab)</span>
+            </a>
+            <ul className="club-social" aria-label="Convene Club on social media">
+              <li><a href={site.social.linkedin} target="_blank" rel="noopener noreferrer"><LinkedInIcon /><span>LinkedIn</span></a></li>
+              <li><a href={site.social.instagram} target="_blank" rel="noopener noreferrer"><InstagramIcon /><span>Instagram</span></a></li>
+            </ul>
+          </div>
+          <nav className="club-footer-links" aria-label="Footer">
+            <h2>Explore</h2>
+            <ul>
+              <li><a href="#events">Club events</a></li>
+              <li><a href="#about">What happens at Convene</a></li>
+              <li><a href={site.social.whatsapp} target="_blank" rel="noopener noreferrer">WhatsApp community</a></li>
+            </ul>
+          </nav>
+        </div>
+        <div className="club-wrap club-footer-bottom">
+          <p>© Convene Club · {site.city}, {site.region}</p>
+          <Link href="/admin" prefetch={false}>Event manager</Link>
+        </div>
       </footer>
     </div>
   );

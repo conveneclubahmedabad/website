@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
+import { revalidateTag } from "next/cache";
 import sharp from "sharp";
 import { adminConfig, boundedForm, findManager, isManager, makeSession, sessionDuration, sessionName } from "@/lib/club-admin";
-import { eventDate, listEvents, saveEvent, setEventRemoved } from "@/lib/club-events";
+import { deleteEvent, eventDate, eventsCacheTag, listEvents, saveEvent, setEventRemoved } from "@/lib/club-events";
 
 const maxImageBytes = 4 * 1024 * 1024;
 
@@ -15,6 +16,20 @@ function back(status?: string) {
 function field(form: FormData, name: string) {
   const value = form.get(name);
   return typeof value === "string" ? value.trim() : "";
+}
+
+const timePattern = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/** "" when empty, the normalized URL when it is a valid https link, null when invalid. */
+function httpsUrl(value: string) {
+  if (!value) return "";
+  if (value.length > 500) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && url.hostname.includes(".") ? url.toString() : null;
+  } catch {
+    return null;
+  }
 }
 
 export async function POST(request: Request) {
@@ -48,19 +63,35 @@ export async function POST(request: Request) {
     return response;
   }
 
-  if (intent === "remove" || intent === "restore") {
+  if (intent === "archive" || intent === "unarchive") {
     const form = await boundedForm(request, 8192);
     if (!form) return back("stale");
     const id = field(form, "id");
     const current = (await listEvents(true)).find((event) => event.id === id);
-    if (!current || (intent === "remove" && current.removed) || (intent === "restore" && !current.removed)) return back("stale");
+    if (!current || (intent === "archive" && current.removed) || (intent === "unarchive" && !current.removed)) return back("stale");
     try {
-      await setEventRemoved(id, intent === "remove", field(form, "updatedAt"));
+      await setEventRemoved(id, intent === "archive", field(form, "updatedAt"));
     } catch (error) {
       return back(error instanceof Error && error.message.includes("changed") ? "stale" : "storage");
     }
-    return back(intent === "remove" ? "removed" : "restored");
+    revalidateTag(eventsCacheTag, { expire: 0 });
+    return back(intent === "archive" ? "archived" : "unarchived");
   }
+
+  if (intent === "delete") {
+    const form = await boundedForm(request, 8192);
+    if (!form) return back("stale");
+    const id = field(form, "id");
+    if (!(await listEvents(true)).some((event) => event.id === id)) return back("stale");
+    try {
+      await deleteEvent(id, field(form, "updatedAt"));
+    } catch (error) {
+      return back(error instanceof Error && error.message.includes("changed") ? "stale" : "storage");
+    }
+    revalidateTag(eventsCacheTag, { expire: 0 });
+    return back("deleted");
+  }
+
   if (intent !== "create" && intent !== "edit") return new Response(null, { status: 400 });
   const form = await boundedForm(request, 3 * maxImageBytes + 32 * 1024);
   if (!form) return back("upload");
@@ -72,6 +103,18 @@ export async function POST(request: Request) {
   if (!title || title.length > 100 || !description || description.length > 1200 ||
       !/^[1-9]\d{3}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(parsedDate.valueOf()) ||
       parsedDate.toISOString().slice(0, 10) !== date) return back("details");
+
+  const startTime = field(form, "startTime");
+  const endTime = field(form, "endTime");
+  if ((startTime && !timePattern.test(startTime)) || (endTime && !timePattern.test(endTime)) ||
+      (endTime && !startTime) || (startTime && endTime && endTime <= startTime)) return back("time");
+  const venue = field(form, "venue");
+  const address = field(form, "address");
+  const access = field(form, "access");
+  if (venue.length > 120 || address.length > 200 || access.length > 80) return back("details");
+  const mapUrl = httpsUrl(field(form, "mapUrl"));
+  const registerUrl = httpsUrl(field(form, "registerUrl"));
+  if (mapUrl === null || registerUrl === null) return back("links");
 
   const images: { alt: string; bytes: Buffer }[] = [];
   for (const index of [1, 2, 3]) {
@@ -92,13 +135,12 @@ export async function POST(request: Request) {
 
   const removeImages = [1, 2, 3].filter((index) => form.get(`remove-image-${index}`) === "on").map((index) => index - 1);
   const existing = intent === "edit" ? (await listEvents(true)).find((event) => event.id === field(form, "id")) : undefined;
-  if (existing?.removed) return back("stale");
   if (intent === "edit" && !existing) return back("stale");
   if (existing && existing.images.length - removeImages.length + images.length > 3) return back("upload");
   try {
     await saveEvent(
       existing?.id ?? null,
-      { title, description, date },
+      { title, description, date, startTime, endTime, venue, address, mapUrl, registerUrl, access },
       images,
       removeImages,
       field(form, "updatedAt"),
@@ -107,5 +149,6 @@ export async function POST(request: Request) {
     console.error("Convene event publication failed", error);
     return back(error instanceof Error && error.message.includes("changed") ? "stale" : "storage");
   }
-  return back("saved");
+  revalidateTag(eventsCacheTag, { expire: 0 });
+  return back(intent === "create" ? "created" : "saved");
 }

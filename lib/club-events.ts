@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { cacheLife, cacheTag } from "next/cache";
 
 export type ClubEvent = {
   id: string;
@@ -8,14 +9,35 @@ export type ClubEvent = {
   date: string;
   description: string;
   images: { alt: string }[];
+  /** "HH:MM", 24-hour, local Ahmedabad time */
+  startTime?: string;
+  endTime?: string;
+  /** Venue name, e.g. "Nirma University" */
+  venue?: string;
+  address?: string;
+  /** https link to Google Maps / Apple Maps */
+  mapUrl?: string;
+  /** Optional https registration form; no link means no Register button */
+  registerUrl?: string;
+  /** Who can attend, e.g. "Open to Nirma alumni" */
+  access?: string;
+  /** Archived: hidden from the public site, still editable in the manager */
   removed?: boolean;
+  /** Permanently deleted (only used as a tombstone for the built-in seed event) */
+  deleted?: boolean;
+  updatedAt?: string;
 };
+
+export type EventDetails = Omit<ClubEvent, "id" | "images" | "removed" | "deleted" | "updatedAt">;
+
+export const eventsCacheTag = "club-events";
 
 export const decemberMeetup: ClubEvent = {
   id: "december-meetup-2026",
   title: "Convene Club Meetup",
   date: "2026-12-05",
   description: "A meetup for startup founders and students to talk about ideas, share what they’re building, and get to know each other.",
+  access: "Open to Nirma alumni",
   images: [],
 };
 
@@ -33,8 +55,22 @@ export async function listEvents(includeRemoved = false) {
   )));
   const seed = saved.find((event) => event.id === decemberMeetup.id) ?? decemberMeetup;
   return [seed, ...saved.filter((event) => event.id !== decemberMeetup.id)]
-    .filter((event) => includeRemoved || !event.removed)
+    .filter((event) => !event.deleted && (includeRemoved || !event.removed))
     .sort((first, second) => first.date.localeCompare(second.date));
+}
+
+/** Public (non-removed) events, cached so the landing page can be served from the static shell. */
+export async function listPublicEvents() {
+  "use cache";
+  cacheLife("hours");
+  cacheTag(eventsCacheTag);
+  return listEvents();
+}
+
+/** Versioned URL so edited images are never served from a stale immutable cache. */
+export function eventImageUrl(event: ClubEvent, index: number) {
+  const version = event.updatedAt ? `?v=${encodeURIComponent(event.updatedAt)}` : "";
+  return `/event-images/${event.id}/${index}${version}`;
 }
 
 export async function setEventRemoved(id: string, removed: boolean, expectedUpdatedAt: string) {
@@ -43,7 +79,8 @@ export async function setEventRemoved(id: string, removed: boolean, expectedUpda
   const current = await readFile(path, "utf8").then((data) => JSON.parse(data) as ClubEvent & { updatedAt?: string })
     .catch((error: NodeJS.ErrnoException) => error.code === "ENOENT" ? null : Promise.reject(error));
   if (!current) {
-    if (id !== decemberMeetup.id || removed) throw new Error("Event not found");
+    if (id !== decemberMeetup.id) throw new Error("Event not found");
+    if (expectedUpdatedAt !== "") throw new Error("Event changed since it was loaded");
   } else if (current.updatedAt !== expectedUpdatedAt) {
     throw new Error("Event changed since it was loaded");
   }
@@ -62,13 +99,16 @@ export async function setEventRemoved(id: string, removed: boolean, expectedUpda
       await rm(temporary, { force: true });
       throw error;
     }
-  } else await rename(temporary, path);
+  } else {
+    await mkdir(join(root, id), { recursive: true, mode: 0o700 });
+    await rename(temporary, path);
+  }
   return event;
 }
 
 export async function saveEvent(
   id: string | null,
-  details: Omit<ClubEvent, "id" | "images">,
+  details: EventDetails,
   images: { alt: string; bytes: Buffer }[],
   removeImages: number[],
   expectedUpdatedAt?: string,
@@ -97,7 +137,9 @@ export async function saveEvent(
     .map((index) => ({ existing: index }));
   images.forEach((_, index) => imageSources.push({ existing: -1 - index }));
   try {
-    const event = { ...details, id: eventId, images: nextImages, updatedAt: new Date().toISOString() };
+    const event: ClubEvent = {
+      ...details, id: eventId, images: nextImages, removed: current?.removed ?? false, updatedAt: new Date().toISOString(),
+    };
     for (let index = 0; index < nextImages.length; index++) {
       const source = imageSources[index];
       if (source.existing < 0) await writeFile(join(staging, `${index}.webp`), images[-1 - source.existing].bytes);
@@ -120,6 +162,40 @@ export async function saveEvent(
     await rm(staging, { recursive: true, force: true });
     throw error;
   }
+}
+
+/** Permanently delete an event and its images. The built-in seed event is replaced by a tombstone. */
+export async function deleteEvent(id: string, expectedUpdatedAt: string) {
+  if (!eventIdPattern.test(id) && id !== decemberMeetup.id) throw new Error("Invalid event ID");
+  const root = directory();
+  const destination = join(root, id);
+  const current = await readFile(join(destination, "event.json"), "utf8")
+    .then((data) => JSON.parse(data) as ClubEvent)
+    .catch((error: NodeJS.ErrnoException) => error.code === "ENOENT" ? null : Promise.reject(error));
+  if (!current && id !== decemberMeetup.id) throw new Error("Event not found");
+  if ((current?.updatedAt ?? "") !== expectedUpdatedAt) throw new Error("Event changed since it was loaded");
+  await mkdir(root, { recursive: true, mode: 0o700 });
+  const trash = join(root, `.deleted-${id}-${randomUUID()}`);
+  if (current) await rename(destination, trash);
+  if (id === decemberMeetup.id) {
+    await mkdir(destination, { recursive: true, mode: 0o700 });
+    await writeFile(join(destination, "event.json"), JSON.stringify({ ...decemberMeetup, deleted: true, updatedAt: new Date().toISOString() }));
+  }
+  await rm(trash, { recursive: true, force: true });
+}
+
+const timeFormat = new Intl.DateTimeFormat("en-IN", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "UTC" });
+const formatTime = (time: string) => timeFormat.format(new Date(`1970-01-01T${time}:00Z`)).replace(/\s?(am|pm)$/i, (m) => ` ${m.trim().toUpperCase()}`);
+
+/** "6:00 PM – 9:00 PM", "6:00 PM", or "" */
+export function eventTimeRange(event: Pick<ClubEvent, "startTime" | "endTime">) {
+  if (!event.startTime) return "";
+  return event.endTime ? `${formatTime(event.startTime)} – ${formatTime(event.endTime)}` : formatTime(event.startTime);
+}
+
+/** ISO 8601 with India offset for structured data, or the plain date when no time is set. */
+export function eventIso(date: string, time?: string) {
+  return time ? `${date}T${time}:00+05:30` : date;
 }
 
 export async function readEventImage(id: string, index: string) {
