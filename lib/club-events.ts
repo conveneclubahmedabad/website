@@ -38,8 +38,18 @@ export const decemberMeetup: ClubEvent = {
   date: "2026-12-05",
   description: "A meetup for startup founders and students to talk about ideas, share what they’re building, and get to know each other.",
   access: "Open to Nirma alumni",
+  registerUrl: "https://forms.gle/i2Mi4FEb4GJFakqV6",
   images: [],
 };
+
+const previousDecemberMeetupRegistrationUrl = "https://forms.gle/XXEV6Vo29oCNKLPs9";
+
+export function eventRegistrationUrl(event: Pick<ClubEvent, "id" | "registerUrl">) {
+  if (event.id === decemberMeetup.id && (!event.registerUrl || event.registerUrl === previousDecemberMeetupRegistrationUrl)) {
+    return decemberMeetup.registerUrl;
+  }
+  return event.registerUrl;
+}
 
 const eventIdPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const validId = (id: string) => eventIdPattern.test(id) || id === decemberMeetup.id;
@@ -69,7 +79,14 @@ export async function listEvents(includeRemoved = false) {
   const ids = [...new Set(keys.map((key) => key.split("/")).filter((parts) => parts.length === 3 && parts[2] === "event.json")
     .map((parts) => parts[1]).filter(validId))];
   const saved = (await Promise.all(ids.map(async (id) => (await readEvent(id))?.event))).filter((event): event is ClubEvent => !!event);
-  const seed = saved.find((event) => event.id === decemberMeetup.id) ?? decemberMeetup;
+  const savedSeed = saved.find((event) => event.id === decemberMeetup.id);
+  const seed = savedSeed
+    ? {
+        ...savedSeed,
+        // Upgrade the previously published form URL while preserving later manager edits.
+        registerUrl: eventRegistrationUrl(savedSeed),
+      }
+    : decemberMeetup;
   return [seed, ...saved.filter((event) => event.id !== decemberMeetup.id)]
     .filter((event) => !event.deleted && (includeRemoved || !event.removed))
     .sort((first, second) => first.date.localeCompare(second.date));
