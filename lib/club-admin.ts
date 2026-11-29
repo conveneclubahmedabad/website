@@ -62,13 +62,41 @@ export function passwordMatches(password: string, user: ManagerUser) {
   return expected.length === actual.length && timingSafeEqual(expected, actual);
 }
 
-export async function findManager(username: string, password: string) {
+/**
+ * Manager accounts come from:
+ * 1. CONVENE_ADMIN_USERNAME + CONVENE_ADMIN_PASSWORD_HASH (production / Vercel), where the hash is
+ *    `scrypt:<salt>:<hash>` as printed by `npm run manager:hash`. The plain password is never stored.
+ * 2. `.convene-data/users.json` created by `npm run manager:add` (local development).
+ */
+function envManager(): ManagerUser | null {
+  const username = process.env.CONVENE_ADMIN_USERNAME?.trim();
+  const match = /^scrypt:([A-Za-z0-9_-]{16,}):([A-Za-z0-9_-]{80,})$/.exec(process.env.CONVENE_ADMIN_PASSWORD_HASH?.trim() ?? "");
+  if (!username || !match) return null;
+  return { username, salt: match[1], passwordHash: match[2] };
+}
+
+async function loadManagers(): Promise<ManagerUser[]> {
+  const managers: ManagerUser[] = [];
+  const fromEnv = envManager();
+  if (fromEnv) managers.push(fromEnv);
   try {
-    const data = JSON.parse(await readFile(resolve(process.env.CONVENE_DATA_DIR || ".convene-data", "users.json"), "utf8"));
-    const users: ManagerUser[] = data.users;
-    const user = users.find((entry) => entry.username.toLowerCase() === username.toLowerCase());
-    if (!user || !passwordMatches(password, user)) return null;
-    return user.username;
+    const data = JSON.parse(await readFile(resolve(/* turbopackIgnore: true */ process.env.CONVENE_DATA_DIR || ".convene-data", "users.json"), "utf8"));
+    if (Array.isArray(data.users)) {
+      for (const user of data.users as ManagerUser[]) {
+        if (!managers.some((entry) => entry.username.toLowerCase() === user.username.toLowerCase())) managers.push(user);
+      }
+    }
+  } catch {
+    // No local users file (always the case on Vercel).
+  }
+  return managers;
+}
+
+export async function findManager(username: string, password: string) {
+  const user = (await loadManagers()).find((entry) => entry.username.toLowerCase() === username.toLowerCase());
+  if (!user) return null;
+  try {
+    return passwordMatches(password, user) ? user.username : null;
   } catch {
     return null;
   }
@@ -91,21 +119,11 @@ export async function isManager() {
 }
 
 export async function managerExists(username: string) {
-  try {
-    const data = JSON.parse(await readFile(resolve(process.env.CONVENE_DATA_DIR || ".convene-data", "users.json"), "utf8"));
-    return (data.users as ManagerUser[]).some((user) => user.username === username);
-  } catch {
-    return false;
-  }
+  return (await loadManagers()).some((user) => user.username === username);
 }
 
 export async function hasManagerAccounts() {
-  try {
-    const data = JSON.parse(await readFile(resolve(process.env.CONVENE_DATA_DIR || ".convene-data", "users.json"), "utf8"));
-    return Array.isArray(data.users) && data.users.length > 0;
-  } catch {
-    return false;
-  }
+  return (await loadManagers()).length > 0;
 }
 
 export async function boundedForm(request: Request, limit: number) {

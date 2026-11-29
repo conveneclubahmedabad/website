@@ -7,10 +7,13 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "manager:add": "node scripts/manage-users.mjs"
+    "manager:add": "node scripts/manage-users.mjs",
+    "manager:hash": "node scripts/hash-password.mjs",
+    "blob:check": "node scripts/check-blob.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
+    "@vercel/blob": "^2.9.0",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "lucide-react": "^1.82.0",

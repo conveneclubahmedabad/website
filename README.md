@@ -1,23 +1,70 @@
 # Convene Club
 
-Run `npm ci` and `npm run dev`, then open [the local website](http://localhost:3000). The December 5, 2026 meetup is included. Website artwork is labeled as illustration.
+Website and event manager for Convene Club, Ahmedabad — https://conveneclubahmedabad.in
+
+```bash
+npm ci
+npm run dev        # http://localhost:3000
+```
+
+## Deploy on Vercel
+
+1. **Import** the GitHub repo in Vercel (Framework: Next.js, all build settings default, production branch `main`).
+2. **Blob storage** — Project → Storage → Create → **Blob**, access **Private**, region Mumbai (`bom1`) if offered. Connect it to the project for Production and Preview. This adds `BLOB_READ_WRITE_TOKEN` automatically.
+   - `vercel.json` runs server code in `bom1`. If the Blob store is in another region, change `regions` there to match.
+3. **Environment variables** — Project → Settings → Environment Variables (Production). See `.env.example`.
+
+   | Name | Value |
+   |---|---|
+   | `NEXT_PUBLIC_SITE_URL` | `https://conveneclubahmedabad.in` |
+   | `CONVENE_ORIGIN` | `https://conveneclubahmedabad.in` |
+   | `CONVENE_SESSION_SECRET` | output of `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"` |
+   | `CONVENE_ADMIN_USERNAME` | printed by `npm run manager:hash` |
+   | `CONVENE_ADMIN_PASSWORD_HASH` | printed by `npm run manager:hash` (only a salted scrypt hash, never the password) |
+   | `BLOB_READ_WRITE_TOKEN` | added automatically by step 2 |
+
+4. **Domain** — Project → Settings → Domains: add `conveneclubahmedabad.in` and `www.conveneclubahmedabad.in`, and set `www` to redirect to the apex domain (the event manager only accepts requests from `CONVENE_ORIGIN`). Create the DNS records Vercel shows at your registrar.
+5. **Redeploy** after the variables and domain are set (`NEXT_PUBLIC_SITE_URL` is read at build time).
+6. **Check** `/robots.txt`, `/sitemap.xml` and `/llms.txt` use the real domain, then sign in at `/admin` and edit an event.
+7. **Search** — add the domain to Google Search Console and submit `https://conveneclubahmedabad.in/sitemap.xml`.
+
+Optional: verify the Blob store from your machine with `vercel env pull .env.local` and `node --env-file=.env.local scripts/check-blob.mjs`. It writes and deletes a few test files under `__check/` only.
+
+The event manager does not work on `*.vercel.app` preview URLs, because they don't match `CONVENE_ORIGIN`. That is expected.
 
 ## Event manager
 
-1. Add `CONVENE_SESSION_SECRET=<random 32-byte base64url secret>` to the ignored `.env.local` file. Generate the secret with `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"` and paste it into the file. The secret signs eight-hour manager sessions.
-2. Start the app, then run `npm run manager:add` in an interactive terminal. Enter a username and password when prompted. Password input is hidden. Use this command again to add managers or reset one.
-3. Open [Event manager](http://localhost:3000/admin) and sign in. The manager list groups all upcoming and past events chronologically. Expand an event to edit its title, date, description, or images. Existing images stay in place unless explicitly removed. Add an event using the form below the list. Archive hides it from the public page while keeping it in the manager; restore publishes it again. Permanently delete is available for archived events only, requires confirmation, and removes the event record and its uploaded images. A small private tombstone prevents the built-in December meetup from reappearing after permanent deletion.
+Open `/admin`. Each event has a title, date, optional start/end time, venue, address, map link (Google Maps share link), "Who can attend" badge (e.g. "Open to Nirma alumni"), optional registration link (no link = no Register button), description, and up to three photos. Large photos are resized in the browser before upload; the server re-encodes every photo as WebP. Events are grouped into Upcoming, Past and Archived.
 
-For a different port or host, set `CONVENE_ORIGIN` to the exact origin visitors use (default `http://localhost:3000`). Non-loopback manager access requires an HTTPS origin. Manager records live in `.convene-data/users.json` as salted scrypt hashes. Never commit that file or your session secret.
+- **Archive** hides an event from the public site; it stays editable. **Unarchive** publishes it again.
+- **Delete permanently** erases the event and its photos after confirmation. It cannot be undone.
+- Every save, archive, unarchive or delete refreshes the public page, `sitemap.xml` and `llms.txt` immediately.
+- If two managers edit the same event at once, the second save is rejected with a "changed" message instead of overwriting.
 
-Published event data and normalized images are stored in `.convene-data/events/`. Back up this directory or set `CONVENE_DATA_DIR` to a persistent, writable directory outside the public web root. Run on a Node.js host with durable storage if you use this beyond the local preview.
+**Manager accounts**
+
+- Production: `npm run manager:hash` prints `CONVENE_ADMIN_USERNAME` / `CONVENE_ADMIN_PASSWORD_HASH` for Vercel. To change the password, run it again, replace the variable and redeploy.
+- Local development: `npm run manager:add` writes `.convene-data/users.json` (git-ignored). Also set `CONVENE_SESSION_SECRET` and `CONVENE_ORIGIN=http://localhost:3000` in `.env.local`.
+
+## Storage
+
+`lib/storage.ts` stores events and photos:
+
+- **Vercel Blob (private)** whenever `BLOB_READ_WRITE_TOKEN` is set. Event records are `events/<id>/event.json`; each photo gets a unique file name, so cached copies are never stale. Photos are served through `/event-images/<id>/<index>?v=<updatedAt>`, never by direct Blob URL.
+- **Local files** in `.convene-data/` (or `CONVENE_DATA_DIR`) otherwise. Set `CONVENE_STORAGE=fs` to force local files when a Blob token is present (for example after `vercel env pull`), so local testing never touches production data.
+
+## SEO and crawling
+
+`NEXT_PUBLIC_SITE_URL` drives canonical URLs, Open Graph/Twitter cards, JSON-LD, `robots.txt`, `sitemap.xml` and `llms.txt`. The landing page is prerendered with published events, refreshed hourly and immediately after every manager change.
+
+Generated routes: `/robots.txt` (blocks `/admin`), `/sitemap.xml` (with image entries), `/llms.txt` (plain-text summary for AI agents), `/manifest.webmanifest`, `/opengraph-image.jpg`, `/twitter-image.jpg`, `/icon.png`, `/apple-icon.png`.
+
+Site name, description, city, membership note and social links live in `lib/site.ts`.
 
 ## Website assets
 
-The official JPG supplied in `public/logo.jpg` is preserved as uploaded. Its mark is isolated as a transparent PNG in `public/convene-logo.png` for navigation and metadata, with a compact derived favicon at `app/icon.png`.
+Logos: `public/logo-mark-dark.png` (star mark) and `public/logo-full-dark.png` (full "Convene Club · Ahmedabad" logo) are transparent, reversed versions of the club artwork for the dark site: navy is shown as white, blue and orange are unchanged. Favicons, app icons and the share image use the same reversed logo on the site background `#100d18`. The three illustrations in `public/` were made with ImageGen and are labeled as illustrations on the site.
 
-The three illustrations in `public/` were made with built-in ImageGen. The prompts depicted a founder presenting to students, a student pitching a prototype, and a founder mentoring a student one-on-one in a charcoal, lavender, and mint risograph style.
+The hero uses a CSS scroll-driven scene (Convene Club → Where Ideas Meet → Opportunities & Innovation) with the locally edited React Bits `ParticleText.jsx`. Titles are server-rendered; the particle canvas loads after the page is idle and is skipped when reduced motion is preferred.
 
-The hero uses the square-to-fullscreen CSS scroll scene and the locally edited React Bits `ParticleText.jsx` component for both titles. The title text is server-rendered; the canvas code is split into a deferred client chunk, skipped when reduced motion is preferred, and only the currently visible title gets a canvas. Hover moves nearby particles without replaying the intro. The hero artwork is intentionally dimmed beneath the dots for contrast. Event and activity cards use a shared, fixed-scale rise/fade reveal; their server-rendered content stays visible when motion is reduced or the browser lacks IntersectionObserver. Events, including their registration link and file-backed data, are read and rendered by the server.
-
-To run a production build while the development preview is open, use a separate Next output directory to avoid concurrent writes: in PowerShell, `$env:CONVENE_BUILD_DIST_DIR = '.next-build'; npm run build`; in macOS/Linux, `CONVENE_BUILD_DIST_DIR=.next-build npm run build`. Leave this variable unset for normal development and builds.
+To run a production build while `npm run dev` is open, use a separate output directory: `CONVENE_BUILD_DIST_DIR=.next-build npm run build`.

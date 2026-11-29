@@ -9,7 +9,8 @@ export async function GET(_request: Request, { params }: RouteContext<"/event-im
   return new Response(new Uint8Array(bytes), {
     headers: {
       "Content-Type": "image/webp",
-      "Cache-Control": "no-store",
+      // URLs carry ?v=<updatedAt>, so the CDN and browsers can keep each version forever.
+      "Cache-Control": "public, max-age=31536000, s-maxage=31536000, immutable",
       "X-Content-Type-Options": "nosniff",
     },
   });
