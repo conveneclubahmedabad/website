@@ -9,7 +9,7 @@ export async function GET(_request: Request, { params }: RouteContext<"/event-im
   return new Response(new Uint8Array(bytes), {
     headers: {
       "Content-Type": "image/webp",
-      "Cache-Control": "public, max-age=31536000, immutable",
+      "Cache-Control": "no-store",
       "X-Content-Type-Options": "nosniff",
     },
   });

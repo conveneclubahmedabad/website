@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import sharp from "sharp";
 import { adminConfig, boundedForm, findManager, isManager, makeSession, sessionDuration, sessionName } from "@/lib/club-admin";
-import { eventDate, listEvents, saveEvent, setEventRemoved } from "@/lib/club-events";
+import { eventDate, listEvents, permanentlyDeleteEvent, saveEvent, setEventRemoved } from "@/lib/club-events";
 
 const maxImageBytes = 4 * 1024 * 1024;
 
@@ -48,18 +48,31 @@ export async function POST(request: Request) {
     return response;
   }
 
-  if (intent === "remove" || intent === "restore") {
+  if (intent === "archive" || intent === "remove" || intent === "restore") {
     const form = await boundedForm(request, 8192);
     if (!form) return back("stale");
     const id = field(form, "id");
     const current = (await listEvents(true)).find((event) => event.id === id);
-    if (!current || (intent === "remove" && current.removed) || (intent === "restore" && !current.removed)) return back("stale");
+    if (!current || ((intent === "archive" || intent === "remove") && current.removed) || (intent === "restore" && !current.removed)) return back("stale");
     try {
-      await setEventRemoved(id, intent === "remove", field(form, "updatedAt"));
+      await setEventRemoved(id, intent !== "restore", field(form, "updatedAt"));
     } catch (error) {
       return back(error instanceof Error && error.message.includes("changed") ? "stale" : "storage");
     }
-    return back(intent === "remove" ? "removed" : "restored");
+    return back(intent === "restore" ? "restored" : "archived");
+  }
+  if (intent === "delete") {
+    const form = await boundedForm(request, 8192);
+    if (!form) return back("stale");
+    const id = field(form, "id");
+    const current = (await listEvents(true)).find((event) => event.id === id);
+    if (!current?.removed) return back("stale");
+    try {
+      await permanentlyDeleteEvent(id, field(form, "updatedAt"));
+    } catch (error) {
+      return back(error instanceof Error && error.message.includes("changed") ? "stale" : "storage");
+    }
+    return back("deleted");
   }
   if (intent !== "create" && intent !== "edit") return new Response(null, { status: 400 });
   const form = await boundedForm(request, 3 * maxImageBytes + 32 * 1024);

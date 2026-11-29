@@ -284,9 +284,13 @@
 .club-current-image span:last-child { display: flex; align-items: center; gap: .35rem; font-weight: 400; }
 .club-current-image input[type="checkbox"] { width: 1rem; min-height: 1rem; }
 .club-event-action { padding: 0 1rem 1rem; }
-.club-remove, .club-restore { padding: .5rem .75rem; border: 1px solid #80658f; border-radius: .4rem; background: transparent; color: var(--club-text); cursor: pointer; }
-.club-remove:hover, .club-restore:hover { background: #342942; }
+.club-remove, .club-restore, .club-delete { padding: .5rem .75rem; border: 1px solid #80658f; border-radius: .4rem; background: transparent; color: var(--club-text); cursor: pointer; }
+.club-remove:hover, .club-restore:hover, .club-delete:hover { background: #342942; }
 .club-remove { color: #ffb7b7; }
+.club-delete { border-color: #a34a56; color: #ffb7b7; }
+.club-archive-note { padding: 0 1rem 1rem; }
+.club-archive-note p, .club-admin section > p { color: var(--club-muted); }
+.club-event-actions { display: flex; flex-wrap: wrap; gap: .65rem; }
 
 @media (max-width: 720px) {
   .club-wrap { width: calc(100% - 2rem); }

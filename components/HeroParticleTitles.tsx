@@ -21,8 +21,13 @@ export function HeroParticleTitles() {
     const update = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
-        const startOpacity = Number.parseFloat(getComputedStyle(startRef.current!).opacity);
-        const endOpacity = Number.parseFloat(getComputedStyle(endRef.current!).opacity);
+        const startHeading = startRef.current;
+        const endHeading = endRef.current;
+        if (!startHeading || !endHeading) return;
+
+        const startOpacity = Number.parseFloat(window.getComputedStyle(startHeading).opacity);
+        const endOpacity = Number.parseFloat(window.getComputedStyle(endHeading).opacity);
+        if (!Number.isFinite(startOpacity) || !Number.isFinite(endOpacity)) return;
         const nextTitle = endOpacity > startOpacity ? "end" : "start";
         if (nextTitle !== activeTitleRef.current) {
           activeTitleRef.current = nextTitle;

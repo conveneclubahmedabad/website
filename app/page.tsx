@@ -59,7 +59,7 @@ function MeetupCard({ event, stagger }: { event: ClubEvent; stagger: number }) {
         <h3>{event.title}</h3>
         <p>{event.description}</p>
         {event.id === decemberMeetup.id && (
-          <a className="club-button club-event-register" href="https://forms.gle/XXEV6Vo29oCNKLPs9" target="_blank" rel="noopener noreferrer">
+          <a className="club-button club-event-register" href="https://forms.gle/i2Mi4FEb4GJFakqV6" target="_blank" rel="noopener noreferrer">
             Register for the meetup
           </a>
         )}

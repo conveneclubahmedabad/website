@@ -21,6 +21,15 @@ export const decemberMeetup: ClubEvent = {
 
 const eventIdPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const directory = () => resolve(process.env.CONVENE_DATA_DIR || ".convene-data", "events");
+const validEventId = (id: string) => eventIdPattern.test(id) || id === decemberMeetup.id;
+
+async function permanentlyDeletedIds(root: string) {
+  const entries = await readdir(join(root, ".deleted")).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") return [];
+    throw error;
+  });
+  return new Set(entries.filter(validEventId));
+}
 
 export async function listEvents(includeRemoved = false) {
   const root = directory();
@@ -28,13 +37,36 @@ export async function listEvents(includeRemoved = false) {
     if (error.code === "ENOENT") return [];
     throw error;
   });
-  const saved = await Promise.all(entries.filter((name) => eventIdPattern.test(name) || name === decemberMeetup.id).map(async (id) => (
+  const deleted = await permanentlyDeletedIds(root);
+  const saved = await Promise.all(entries.filter((name) => validEventId(name) && !deleted.has(name)).map(async (id) => (
     JSON.parse(await readFile(join(root, id, "event.json"), "utf8")) as ClubEvent
   )));
-  const seed = saved.find((event) => event.id === decemberMeetup.id) ?? decemberMeetup;
-  return [seed, ...saved.filter((event) => event.id !== decemberMeetup.id)]
+  const seed = deleted.has(decemberMeetup.id) ? null : saved.find((event) => event.id === decemberMeetup.id) ?? decemberMeetup;
+  return [...(seed ? [seed] : []), ...saved.filter((event) => event.id !== decemberMeetup.id)]
     .filter((event) => includeRemoved || !event.removed)
     .sort((first, second) => first.date.localeCompare(second.date));
+}
+
+export async function permanentlyDeleteEvent(id: string, expectedUpdatedAt: string) {
+  if (!validEventId(id)) throw new Error("Invalid event ID");
+  const root = directory();
+  const path = join(root, id);
+  const current = await readFile(join(path, "event.json"), "utf8")
+    .then((data) => JSON.parse(data) as ClubEvent & { updatedAt?: string })
+    .catch((error: NodeJS.ErrnoException) => error.code === "ENOENT" ? null : Promise.reject(error));
+  if (!current || !current.removed) throw new Error("Only archived events can be permanently deleted");
+  if (current.updatedAt !== expectedUpdatedAt) throw new Error("Event changed since it was loaded");
+
+  const deletedDirectory = join(root, ".deleted");
+  await mkdir(deletedDirectory, { recursive: true, mode: 0o700 });
+  const marker = join(deletedDirectory, id);
+  await writeFile(marker, "", { flag: "wx", mode: 0o600 });
+  try {
+    await rm(path, { recursive: true, force: false });
+  } catch (error) {
+    await rm(marker, { force: true });
+    throw error;
+  }
 }
 
 export async function setEventRemoved(id: string, removed: boolean, expectedUpdatedAt: string) {
@@ -76,7 +108,8 @@ export async function saveEvent(
   const root = directory();
   await mkdir(root, { recursive: true, mode: 0o700 });
   const eventId = id ?? randomUUID();
-  if (id && !eventIdPattern.test(id) && id !== decemberMeetup.id) throw new Error("Invalid event ID");
+  if (id && !validEventId(id)) throw new Error("Invalid event ID");
+  if (id && (await permanentlyDeletedIds(root)).has(id)) throw new Error("Event has been permanently deleted");
   const destination = join(root, eventId);
   const current = await readFile(join(destination, "event.json"), "utf8")
     .then((data) => JSON.parse(data) as ClubEvent & { updatedAt?: string })
@@ -123,8 +156,13 @@ export async function saveEvent(
 }
 
 export async function readEventImage(id: string, index: string) {
-  if ((!eventIdPattern.test(id) && id !== decemberMeetup.id) || !/^[012]$/.test(index)) return null;
-  return readFile(join(directory(), id, `${index}.webp`)).catch((error: NodeJS.ErrnoException) => {
+  if (!validEventId(id) || !/^[012]$/.test(index) || (await permanentlyDeletedIds(directory())).has(id)) return null;
+  const root = directory();
+  const event = await readFile(join(root, id, "event.json"), "utf8")
+    .then((data) => JSON.parse(data) as ClubEvent)
+    .catch((error: NodeJS.ErrnoException) => error.code === "ENOENT" ? null : Promise.reject(error));
+  if (!event || event.removed) return null;
+  return readFile(join(root, id, `${index}.webp`)).catch((error: NodeJS.ErrnoException) => {
     if (error.code === "ENOENT") return null;
     throw error;
   });
