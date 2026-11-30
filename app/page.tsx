@@ -1,12 +1,11 @@
 import Image from "next/image";
-import Link from "next/link";
 import { Suspense } from "react";
 import { ClubRevealCard, ClubScrollRevealProvider } from "@/components/ClubScrollReveal";
 import { HeroScroll } from "@/components/ClubEffects";
 import { FullLogo, Wordmark } from "@/components/Wordmark";
 import { Clock, MapPin, Users } from "lucide-react";
 import { InstagramIcon, LinkedInIcon, RedditIcon, WhatsAppIcon } from "@/components/SocialIcons";
-import { decemberMeetup, eventDate, eventImageUrl, eventIso, eventTimeRange, listPublicEvents, type ClubEvent } from "@/lib/club-events";
+import { decemberMeetup, eventDate, eventImageUrl, eventIso, eventRegistrationUrl, eventTimeRange, listPublicEvents, type ClubEvent } from "@/lib/club-events";
 import { absoluteUrl, jsonLd, site } from "@/lib/site";
 
 const dateFormat = new Intl.DateTimeFormat("en", { dateStyle: "full", timeZone: "UTC" });
@@ -36,6 +35,7 @@ const activities = [
 function MeetupCard({ event, stagger }: { event: ClubEvent; stagger: number }) {
   const date = eventDate(event.date);
   const time = eventTimeRange(event);
+  const registerUrl = eventRegistrationUrl(event);
   return (
     <ClubRevealCard className="club-event" stagger={stagger}>
       {event.images.length > 0 ? (
@@ -78,8 +78,8 @@ function MeetupCard({ event, stagger }: { event: ClubEvent; stagger: number }) {
         )}
         <p>{event.description}</p>
         <div className="club-event-actions">
-          {event.registerUrl && (
-            <a className="club-button" href={event.registerUrl} target="_blank" rel="noopener noreferrer">Register<span className="sr-only"> for {event.title} (opens in a new tab)</span></a>
+          {registerUrl && event.id !== decemberMeetup.id && (
+            <a className="club-button" href={registerUrl} target="_blank" rel="noopener noreferrer">Register<span className="sr-only"> for {event.title} (opens in a new tab)</span></a>
           )}
           {!event.venue && event.mapUrl && (
             <a className="club-button club-button--ghost" href={event.mapUrl} target="_blank" rel="noopener noreferrer"><MapPin aria-hidden="true" />Open in Maps</a>
@@ -98,33 +98,36 @@ const organizationId = absoluteUrl("/#organization");
 function eventJsonLd(events: ClubEvent[]) {
   return {
     "@context": "https://schema.org",
-    "@graph": events.map((event) => ({
-      "@type": "Event",
-      "@id": absoluteUrl(`/#event-${event.id}`),
-      name: event.title,
-      description: event.description,
-      startDate: eventIso(event.date, event.startTime),
-      ...(event.endTime ? { endDate: eventIso(event.date, event.endTime) } : {}),
-      eventStatus: "https://schema.org/EventScheduled",
-      eventAttendanceMode: "https://schema.org/OfflineEventAttendanceMode",
-      url: absoluteUrl("/#events"),
-      image: event.images.length > 0
-        ? event.images.map((_, index) => absoluteUrl(eventImageUrl(event, index)))
-        : [absoluteUrl(event.id === decemberMeetup.id ? "/convene-meetup.webp" : "/opengraph-image.jpg")],
-      location: {
-        "@type": "Place",
-        name: event.venue || site.city,
-        address: {
-          "@type": "PostalAddress",
-          ...(event.address ? { streetAddress: event.address } : {}),
-          addressLocality: site.city, addressRegion: site.region, addressCountry: site.country,
+    "@graph": events.map((event) => {
+      const registerUrl = event.id === decemberMeetup.id ? undefined : eventRegistrationUrl(event);
+      return {
+        "@type": "Event",
+        "@id": absoluteUrl(`/#event-${event.id}`),
+        name: event.title,
+        description: event.description,
+        startDate: eventIso(event.date, event.startTime),
+        ...(event.endTime ? { endDate: eventIso(event.date, event.endTime) } : {}),
+        eventStatus: "https://schema.org/EventScheduled",
+        eventAttendanceMode: "https://schema.org/OfflineEventAttendanceMode",
+        url: absoluteUrl("/#events"),
+        image: event.images.length > 0
+          ? event.images.map((_, index) => absoluteUrl(eventImageUrl(event, index)))
+          : [absoluteUrl(event.id === decemberMeetup.id ? "/convene-meetup.webp" : "/opengraph-image.jpg")],
+        location: {
+          "@type": "Place",
+          name: event.venue || site.city,
+          address: {
+            "@type": "PostalAddress",
+            ...(event.address ? { streetAddress: event.address } : {}),
+            addressLocality: site.city, addressRegion: site.region, addressCountry: site.country,
+          },
+          ...(event.mapUrl ? { hasMap: event.mapUrl } : {}),
         },
-        ...(event.mapUrl ? { hasMap: event.mapUrl } : {}),
-      },
-      ...(event.access ? { audience: { "@type": "Audience", audienceType: event.access } } : {}),
-      organizer: { "@type": "Organization", "@id": organizationId, name: site.name, url: absoluteUrl("/") },
-      ...(event.registerUrl ? { offers: { "@type": "Offer", url: event.registerUrl, availability: "https://schema.org/InStock" } } : {}),
-    })),
+        ...(event.access ? { audience: { "@type": "Audience", audienceType: event.access } } : {}),
+        organizer: { "@type": "Organization", "@id": organizationId, name: site.name, url: absoluteUrl("/") },
+        ...(registerUrl ? { offers: { "@type": "Offer", url: registerUrl, availability: "https://schema.org/InStock" } } : {}),
+      };
+    }),
   };
 }
 
@@ -257,7 +260,6 @@ export default function Home() {
         </div>
         <div className="club-wrap club-footer-bottom">
           <p>© Convene Club · {site.city}, {site.region}</p>
-          <Link href="/admin" prefetch={false}>Event manager</Link>
         </div>
       </footer>
     </div>
