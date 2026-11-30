@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { ClubRevealCard, ClubScrollRevealProvider } from "@/components/ClubScrollReveal";
 import { HeroScroll } from "@/components/ClubEffects";
 import { FullLogo, Wordmark } from "@/components/Wordmark";
-import { Clock, MapPin, Users } from "lucide-react";
+import { Clock, MapPin, Mic, Ticket, Users } from "lucide-react";
 import { InstagramIcon, LinkedInIcon, RedditIcon, WhatsAppIcon } from "@/components/SocialIcons";
 import { decemberMeetup, eventDate, eventImageUrl, eventIso, eventRegistrationUrl, eventTimeRange, listPublicEvents, type ClubEvent } from "@/lib/club-events";
 import { absoluteUrl, jsonLd, site } from "@/lib/site";
@@ -61,7 +61,7 @@ function MeetupCard({ event, stagger }: { event: ClubEvent; stagger: number }) {
         </div>
         <time className="club-kicker" dateTime={eventIso(event.date, event.startTime)}>{dateFormat.format(date)}</time>
         <h3>{event.title}</h3>
-        {(time || event.venue || event.access) && (
+        {(time || event.venue || event.access || event.speakers || event.entryFee !== undefined) && (
           <ul className="club-event-meta">
             {time && <li><Clock aria-hidden="true" /><span>{time}</span></li>}
             {event.venue && (
@@ -73,6 +73,8 @@ function MeetupCard({ event, stagger }: { event: ClubEvent; stagger: number }) {
                 </span>
               </li>
             )}
+            {event.speakers && <li><Mic aria-hidden="true" /><span>{event.speakers}</span></li>}
+            {event.entryFee !== undefined && <li><Ticket aria-hidden="true" /><span>{event.entryFee === 0 ? "Free entry" : `Entry ₹${event.entryFee.toLocaleString("en-IN")}`}</span></li>}
             {event.access && <li className="club-event-access"><Users aria-hidden="true" /><span>{event.access}</span></li>}
           </ul>
         )}
@@ -106,7 +108,8 @@ function eventJsonLd(events: ClubEvent[]) {
         name: event.title,
         description: event.description,
         startDate: eventIso(event.date, event.startTime),
-        ...(event.endTime ? { endDate: eventIso(event.date, event.endTime) } : {}),
+        // Events are single-day: end on the same date (with the end time when one is set).
+        endDate: eventIso(event.date, event.endTime),
         eventStatus: "https://schema.org/EventScheduled",
         eventAttendanceMode: "https://schema.org/OfflineEventAttendanceMode",
         url: absoluteUrl("/#events"),
@@ -125,7 +128,16 @@ function eventJsonLd(events: ClubEvent[]) {
         },
         ...(event.access ? { audience: { "@type": "Audience", audienceType: event.access } } : {}),
         organizer: { "@type": "Organization", "@id": organizationId, name: site.name, url: absoluteUrl("/") },
-        ...(registerUrl ? { offers: { "@type": "Offer", url: registerUrl, availability: "https://schema.org/InStock" } } : {}),
+        // Registration form when public; otherwise the events section (keeps members-only forms off Google).
+        offers: {
+          "@type": "Offer",
+          url: registerUrl || absoluteUrl("/#events"),
+          availability: "https://schema.org/InStock",
+          ...(event.entryFee !== undefined ? { price: String(event.entryFee), priceCurrency: "INR" } : {}),
+        },
+        performer: event.speakers
+          ? event.speakers.split(",").map((name) => name.trim()).filter(Boolean).map((name) => ({ "@type": "Person", name }))
+          : { "@type": "Organization", "@id": organizationId, name: site.name, url: absoluteUrl("/") },
       };
     }),
   };

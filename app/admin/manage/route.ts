@@ -113,7 +113,11 @@ export async function POST(request: Request) {
   const venue = field(form, "venue");
   const address = field(form, "address");
   const access = field(form, "access");
-  if (venue.length > 120 || address.length > 200 || access.length > 80) return back("details");
+  const speakers = field(form, "speakers").replace(/\s*,\s*/g, ", ");
+  const feeText = field(form, "entryFee");
+  if (venue.length > 120 || address.length > 200 || access.length > 80 || speakers.length > 200) return back("details");
+  if (feeText && !/^\d{1,6}$/.test(feeText)) return back("fee");
+  const entryFee = feeText ? Number(feeText) : undefined;
   const mapUrl = httpsUrl(field(form, "mapUrl"));
   const registerUrl = httpsUrl(field(form, "registerUrl"));
   if (mapUrl === null || registerUrl === null) return back("links");
@@ -142,7 +146,7 @@ export async function POST(request: Request) {
   try {
     await saveEvent(
       existing?.id ?? null,
-      { title, description, date, startTime, endTime, venue, address, mapUrl, registerUrl, access },
+      { title, description, date, startTime, endTime, venue, address, mapUrl, registerUrl, access, entryFee, speakers },
       images,
       removeImages,
       field(form, "updatedAt"),
