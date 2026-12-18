@@ -213,13 +213,203 @@ html, body { background: var(--club-bg); }
   background: var(--club-surface);
 }
 
-.club-event:has(> :only-child) { grid-template-columns: 1fr; }
+.club-event:has(> :only-child),
+.club-event--photos-open { grid-template-columns: 1fr; }
 .club-event-cover { position: relative; min-height: 17rem; overflow: hidden; }
-.club-event-cover img, .club-activities figure img { object-fit: cover; }
+.club-event-cover img, .club-activities figure img { object-fit: cover; object-position: center 22%; }
 .club-event-gallery { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .25rem; }
 .club-event-gallery .club-event-cover { min-height: 8rem; }
 .club-event-gallery .club-event-cover:first-child { grid-column: 1 / -1; min-height: 13rem; }
 .club-event-gallery .club-event-cover:last-child:nth-child(2) { grid-column: 1 / -1; }
+.club-event-cover--interactive { padding: 0; }
+.club-event-cover-btn {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.club-event-cover-btn img { transition: transform .35s ease; }
+.club-event-cover-btn:hover img { transform: scale(1.03); }
+.club-event-cover-more {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #100d18a8;
+  color: var(--club-text);
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: -.01em;
+  backdrop-filter: blur(2px);
+}
+
+.club-events-browser { display: grid; gap: 1.25rem; }
+.club-events-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: .4rem;
+  justify-self: start;
+  padding: .35rem;
+  border: 1px solid var(--club-line);
+  border-radius: .85rem;
+  background: var(--club-surface);
+}
+.club-events-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  min-height: 2.6rem;
+  padding: .45rem 1rem;
+  border: 0;
+  border-radius: .6rem;
+  background: transparent;
+  color: var(--club-muted);
+  font-size: .9375rem;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background-color .18s ease, color .18s ease;
+}
+.club-events-tab:hover { color: var(--club-text); background: #ffffff0a; }
+.club-events-tab.is-active { background: var(--club-mint); color: #181022; }
+.club-tab-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.4rem;
+  height: 1.4rem;
+  padding-inline: .4rem;
+  border-radius: 999px;
+  background: #ffffff14;
+  font-size: .75rem;
+  font-weight: 700;
+}
+.club-events-tab.is-active .club-tab-count { background: #1810221f; color: #181022; }
+
+.club-event-header-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; margin-bottom: 1.1rem; }
+.club-event-header-row .club-event-date { margin-bottom: 0; }
+.club-event-status-badge {
+  padding: .3rem .75rem;
+  border: 1px solid #d6baff44;
+  border-radius: 999px;
+  background: #d6baff16;
+  color: var(--club-violet);
+  font-size: .8125rem;
+  font-weight: 650;
+}
+
+.club-event-subtabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: .35rem;
+  margin-block: .65rem 1rem;
+  padding: .3rem;
+  border: 1px solid var(--club-line);
+  border-radius: .7rem;
+  background: var(--club-bg);
+}
+.club-event-subtab {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  min-height: 2.35rem;
+  padding: .35rem .85rem;
+  border: 0;
+  border-radius: .48rem;
+  background: transparent;
+  color: var(--club-muted);
+  font-size: .875rem;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background-color .18s ease, color .18s ease;
+}
+.club-event-subtab svg { width: .95rem; height: .95rem; flex: none; }
+.club-event-subtab:hover { color: var(--club-text); background: #ffffff0a; }
+.club-event-subtab.is-active { background: var(--club-violet); color: #1c1029; }
+.club-event-subtab.is-active .club-tab-count { background: #1c10291f; color: #1c1029; }
+.club-event-tabpanel[hidden] { display: none; }
+
+.club-event-photos-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: .75rem;
+}
+.club-event-photo-card {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border: 1px solid var(--club-line);
+  border-radius: .75rem;
+  background: var(--club-bg);
+}
+.club-event-photo-btn {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: zoom-in;
+}
+.club-event-photo-btn img {
+  object-fit: cover;
+  object-position: center 22%;
+  transition: transform .3s ease;
+}
+.club-event-photo-btn:hover img { transform: scale(1.03); }
+.club-event-photos-empty { color: var(--club-muted); }
+
+.club-lightbox {
+  position: fixed;
+  z-index: 60;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: clamp(1rem, 3vw, 2rem);
+  background: #090612eb;
+  backdrop-filter: blur(8px);
+}
+.club-lightbox-inner {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: .75rem;
+  width: min(100%, 68rem);
+  height: min(90svh, 52rem);
+}
+.club-lightbox-bar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.club-lightbox-count { color: var(--club-muted); font-size: .9375rem; font-weight: 600; }
+.club-lightbox-close,
+.club-lightbox-nav {
+  display: inline-grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 1px solid #ffffff2b;
+  border-radius: 999px;
+  background: #1b1527cc;
+  color: var(--club-text);
+  cursor: pointer;
+  transition: background-color .18s ease, border-color .18s ease;
+}
+.club-lightbox-close:hover,
+.club-lightbox-nav:hover { background: var(--club-line); border-color: var(--club-mint); }
+.club-lightbox-close svg,
+.club-lightbox-nav svg { width: 1.25rem; height: 1.25rem; }
+.club-lightbox-stage {
+  position: relative;
+  display: grid;
+  align-items: center;
+  min-height: 0;
+}
+.club-lightbox-media { position: relative; width: 100%; height: 100%; min-height: 0; }
+.club-lightbox-nav { position: absolute; z-index: 2; }
+.club-lightbox-nav--prev { left: .5rem; }
+.club-lightbox-nav--next { right: .5rem; }
+.club-lightbox-caption { color: var(--club-muted); text-align: center; font-size: .9375rem; }
 .club-event figcaption, .club-activities figcaption {
   position: absolute;
   bottom: .65rem;

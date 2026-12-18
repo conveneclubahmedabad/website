@@ -135,10 +135,16 @@ export async function POST(request: Request) {
     }
   }
 
-  const removeImages = [1, 2, 3].filter((index) => form.get(`remove-image-${index}`) === "on").map((index) => index - 1);
   const existing = intent === "edit" ? (await listEvents(true)).find((event) => event.id === field(form, "id")) : undefined;
   if (intent === "edit" && !existing) return back("stale");
-  if (existing && existing.images.length - removeImages.length + images.length > 3) return back("upload");
+  const existingCount = existing?.images.length ?? 0;
+  const removeImages = Array.from({ length: existingCount }, (_, index) => index).filter(
+    (index) => form.get(`remove-image-${index + 1}`) === "on",
+  );
+  const keptNonStaticCount = existing
+    ? existing.images.filter((image, index) => !image.src && !removeImages.includes(index)).length
+    : 0;
+  if (images.length > 0 && keptNonStaticCount + images.length > 3) return back("upload");
   try {
     await saveEvent(
       existing?.id ?? null,

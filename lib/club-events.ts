@@ -2,13 +2,20 @@ import { randomUUID } from "node:crypto";
 import { cacheLife, cacheTag } from "next/cache";
 import { storage, StorageConflictError } from "@/lib/storage";
 
+export type ClubEventImage = {
+  alt: string;
+  file?: string;
+  /** Static public path (e.g. "/founders-connect/img-3090.webp") for built-in seed photos. */
+  src?: string;
+};
+
 export type ClubEvent = {
   id: string;
   title: string;
   date: string;
   description: string;
-  /** `file` is the image's name inside the event folder; older events without it use `<index>.webp`. */
-  images: { alt: string; file?: string }[];
+  /** `src` is a public static asset; `file` is the image's name inside the event folder; older events without either use `<index>.webp`. */
+  images: ClubEventImage[];
   /** "HH:MM", 24-hour, local Ahmedabad time */
   startTime?: string;
   endTime?: string;
@@ -32,14 +39,51 @@ export type EventDetails = Omit<ClubEvent, "id" | "images" | "removed" | "delete
 
 export const eventsCacheTag = "club-events";
 
+const previousDecemberMeetupTitle = "Convene Club Meetup";
+const previousDecemberMeetupDescription =
+  "A meetup for startup founders and students to talk about ideas, share what they’re building, and get to know each other.";
+
 export const decemberMeetup: ClubEvent = {
   id: "december-meetup-2026",
-  title: "Convene Club Meetup",
+  title: "Founders Connect",
   date: "2026-12-05",
-  description: "A meetup for startup founders and students to talk about ideas, share what they’re building, and get to know each other.",
+  description: [
+    "Founders Connect brought together startup founders—alumni of Nirma University from diverse companies—and students for an evening of candid insights and networking.",
+    "The session opened with 45 minutes of open networking, giving students the opportunity to connect directly with the visiting founders and expand their network. This was followed by a 90-minute panel discussion in which the founders shared how they launched their companies, acquired their early customers, and navigated their entrepreneurial journeys, before taking questions from the audience.",
+    "Following a refreshment break, a participant pitched their startup idea to the room, bringing the evening to a close.",
+  ].join("\n\n"),
   access: "Open to Nirma alumni",
   registerUrl: "https://forms.gle/i2Mi4FEb4GJFakqV6",
-  images: [],
+  images: [
+    {
+      src: "/founders-connect/img-3090.webp",
+      alt: "Founders, students, and organizers gathered for a group photo at Founders Connect",
+    },
+    {
+      src: "/founders-connect/img-3094.webp",
+      alt: "Six organizers and attendees standing together at Founders Connect",
+    },
+    {
+      src: "/founders-connect/img-3041.webp",
+      alt: "Founders Connect welcome screen and seating setup before the session began",
+    },
+    {
+      src: "/founders-connect/img-3057.webp",
+      alt: "Nirma alumni founders speaking during the panel discussion with students listening",
+    },
+    {
+      src: "/founders-connect/img-3068.webp",
+      alt: "Panelists discussing startup journeys while a moderator addresses the audience",
+    },
+    {
+      src: "/founders-connect/img-3080.webp",
+      alt: "Speaker pitching an idea in front of the presentation screen during Founders Connect",
+    },
+    {
+      src: "/founders-connect/img-3088.webp",
+      alt: "Founder presenting on stage to an engaged audience at Founders Connect",
+    },
+  ],
 };
 
 const previousDecemberMeetupRegistrationUrl = "https://forms.gle/XXEV6Vo29oCNKLPs9";
@@ -83,7 +127,13 @@ export async function listEvents(includeRemoved = false) {
   const seed = savedSeed
     ? {
         ...savedSeed,
-        // Upgrade the previously published form URL while preserving later manager edits.
+        // Upgrade the previously published seed details/photos while preserving later manager edits.
+        title: savedSeed.title === previousDecemberMeetupTitle ? decemberMeetup.title : savedSeed.title,
+        description:
+          savedSeed.description === previousDecemberMeetupDescription
+            ? decemberMeetup.description
+            : savedSeed.description,
+        images: savedSeed.images.length ? savedSeed.images : decemberMeetup.images,
         registerUrl: eventRegistrationUrl(savedSeed),
       }
     : decemberMeetup;
@@ -92,7 +142,11 @@ export async function listEvents(includeRemoved = false) {
     .sort((first, second) => first.date.localeCompare(second.date));
 }
 
-/** Public (non-archived) events, cached so the landing page can be served from the static shell. */
+export function todayIst() {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
+}
+
+/** Public (non-archived) events + current IST date, cached so the landing page can be served from the static shell. */
 export async function listPublicEvents() {
   "use cache";
   cacheLife("hours");
@@ -100,8 +154,16 @@ export async function listPublicEvents() {
   return listEvents();
 }
 
+export async function getCachedTodayIst() {
+  "use cache";
+  cacheLife("hours");
+  return todayIst();
+}
+
 /** Versioned URL so edited images are never served from a stale immutable cache. */
 export function eventImageUrl(event: ClubEvent, index: number) {
+  const staticSrc = event.images[index]?.src;
+  if (staticSrc) return staticSrc;
   const version = event.updatedAt ? `?v=${encodeURIComponent(event.updatedAt)}` : "";
   return `/event-images/${event.id}/${index}${version}`;
 }
@@ -131,10 +193,14 @@ export async function saveEvent(
   if (id && (current?.event.updatedAt ?? "") !== (expectedUpdatedAt ?? "")) throw conflict();
 
   const base = current?.event ?? (id === decemberMeetup.id ? decemberMeetup : null);
-  const retained = (base?.images ?? []).map((image, index) => ({ ...image, file: imageFile(base!, index) }));
+  const retained = (base?.images ?? []).map((image, index) =>
+    image.src ? image : { ...image, file: imageFile(base!, index) },
+  );
   const kept = retained.filter((_, index) => !removeImages.includes(index));
-  const dropped = retained.filter((_, index) => removeImages.includes(index));
-  if (kept.length + images.length > 3) throw new Error("At most three event images are allowed");
+  const dropped = retained.filter((image, index) => !image.src && removeImages.includes(index));
+  if (images.length > 0 && kept.filter((image) => !image.src).length + images.length > 3) {
+    throw new Error("At most three event images are allowed");
+  }
 
   // New images get unique names, so nothing already published is ever overwritten.
   const added = images.map((image) => ({ alt: image.alt, file: `${randomUUID()}.webp`, bytes: image.bytes }));
@@ -149,7 +215,7 @@ export async function saveEvent(
       updatedAt: new Date().toISOString(),
     };
     await writeEvent(event, current);
-    await store.remove(dropped.map((image) => `events/${eventId}/${image.file}`)).catch((error) => {
+    await store.remove(dropped.map((image) => `events/${eventId}/${image.file!}`)).catch((error) => {
       console.error("Convene: could not remove replaced event images", error);
     });
     return event;
@@ -178,11 +244,11 @@ export async function deleteEvent(id: string, expectedUpdatedAt: string) {
 }
 
 export async function readEventImage(id: string, index: string) {
-  if (!validId(id) || !/^[012]$/.test(index)) return null;
+  if (!validId(id) || !/^\d+$/.test(index)) return null;
   const current = await readEvent(id);
   const event = current?.event;
   const position = Number(index);
-  if (!event || event.deleted || position >= event.images.length) return null;
+  if (!event || event.deleted || position >= event.images.length || event.images[position]?.src) return null;
   return storage().readBytes(imageKey(event, position));
 }
 

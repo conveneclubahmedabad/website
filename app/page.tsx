@@ -1,11 +1,22 @@
 import Image from "next/image";
 import { Suspense } from "react";
+import { ClubEventsTabs, type PublicEventItem } from "@/components/ClubEventsTabs";
 import { ClubRevealCard, ClubScrollRevealProvider } from "@/components/ClubScrollReveal";
 import { HeroScroll } from "@/components/ClubEffects";
 import { FullLogo, Wordmark } from "@/components/Wordmark";
-import { Clock, MapPin, Users } from "lucide-react";
+import { Users } from "lucide-react";
 import { InstagramIcon, LinkedInIcon, RedditIcon, WhatsAppIcon } from "@/components/SocialIcons";
-import { decemberMeetup, eventDate, eventImageUrl, eventIso, eventRegistrationUrl, eventTimeRange, listPublicEvents, type ClubEvent } from "@/lib/club-events";
+import {
+  decemberMeetup,
+  eventDate,
+  eventImageUrl,
+  eventIso,
+  eventRegistrationUrl,
+  eventTimeRange,
+  getCachedTodayIst,
+  listPublicEvents,
+  type ClubEvent,
+} from "@/lib/club-events";
 import { absoluteUrl, jsonLd, site } from "@/lib/site";
 
 const dateFormat = new Intl.DateTimeFormat("en", { dateStyle: "full", timeZone: "UTC" });
@@ -31,67 +42,6 @@ const activities = [
     alt: "Illustration of a student and founder talking across a table",
   },
 ];
-
-function MeetupCard({ event, stagger }: { event: ClubEvent; stagger: number }) {
-  const date = eventDate(event.date);
-  const time = eventTimeRange(event);
-  const registerUrl = eventRegistrationUrl(event);
-  return (
-    <ClubRevealCard className="club-event" stagger={stagger}>
-      {event.images.length > 0 ? (
-        <div className={event.images.length > 1 ? "club-event-gallery" : undefined}>
-          {event.images.map(({ alt }, index) => (
-            <figure className="club-event-cover" key={index}>
-              <Image src={eventImageUrl(event, index)} alt={alt}
-                fill sizes={event.images.length > 1 && index > 0 ? "(max-width: 720px) 46vw, 300px" : "(max-width: 720px) 92vw, 600px"} />
-            </figure>
-          ))}
-        </div>
-      ) : event.id === decemberMeetup.id && (
-        <figure className="club-event-cover">
-          <Image src="/convene-meetup.webp" alt="Illustration of founders and students sharing startup ideas at a meetup"
-            fill sizes="(max-width: 720px) 92vw, 600px" />
-          <figcaption>Illustration</figcaption>
-        </figure>
-      )}
-      <div className="club-event-copy">
-        <div className="club-event-date" aria-hidden="true">
-          <span>{monthFormat.format(date)}</span>
-          <strong>{date.getUTCDate()}</strong>
-        </div>
-        <time className="club-kicker" dateTime={eventIso(event.date, event.startTime)}>{dateFormat.format(date)}</time>
-        <h3>{event.title}</h3>
-        {(time || event.venue || event.access) && (
-          <ul className="club-event-meta">
-            {time && <li><Clock aria-hidden="true" /><span>{time}</span></li>}
-            {event.venue && (
-              <li>
-                <MapPin aria-hidden="true" />
-                <span>
-                  {event.venue}{event.address && <span className="club-event-address">{event.address}</span>}
-                  {event.mapUrl && <a className="club-event-map" href={event.mapUrl} target="_blank" rel="noopener noreferrer">Open in Maps<span className="sr-only"> (opens in a new tab)</span></a>}
-                </span>
-              </li>
-            )}
-            {event.access && <li className="club-event-access"><Users aria-hidden="true" /><span>{event.access}</span></li>}
-          </ul>
-        )}
-        <p>{event.description}</p>
-        <div className="club-event-actions">
-          {registerUrl && event.id !== decemberMeetup.id && (
-            <a className="club-button" href={registerUrl} target="_blank" rel="noopener noreferrer">Register<span className="sr-only"> for {event.title} (opens in a new tab)</span></a>
-          )}
-          {!event.venue && event.mapUrl && (
-            <a className="club-button club-button--ghost" href={event.mapUrl} target="_blank" rel="noopener noreferrer"><MapPin aria-hidden="true" />Open in Maps</a>
-          )}
-          <a className="club-button club-button--ghost" href={site.social.whatsapp} target="_blank" rel="noopener noreferrer">
-            <WhatsAppIcon />Get updates on WhatsApp
-          </a>
-        </div>
-      </div>
-    </ClubRevealCard>
-  );
-}
 
 const organizationId = absoluteUrl("/#organization");
 
@@ -131,17 +81,28 @@ function eventJsonLd(events: ClubEvent[]) {
   };
 }
 
+function toPublicEventItem(event: ClubEvent): PublicEventItem {
+  const date = eventDate(event.date);
+  return {
+    event,
+    imageUrls: event.images.map((_, index) => eventImageUrl(event, index)),
+    registerUrl: eventRegistrationUrl(event),
+    timeLabel: eventTimeRange(event),
+    dateLabel: dateFormat.format(date),
+    monthLabel: monthFormat.format(date),
+    dayNumber: date.getUTCDate(),
+    dateIso: eventIso(event.date, event.startTime),
+    isSeed: event.id === decemberMeetup.id,
+  };
+}
+
 async function Events() {
-  const events = await listPublicEvents();
+  const [events, today] = await Promise.all([listPublicEvents(), getCachedTodayIst()]);
+  const items = events.map(toPublicEventItem);
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(eventJsonLd(events)) }} />
-      {events.length ? events.map((event, index) => <MeetupCard event={event} stagger={index} key={event.id} />) : (
-        <div className="club-event-empty">
-          <p>No events are scheduled right now. Join the WhatsApp community to hear about the next one first.</p>
-          <a className="club-button club-button--whatsapp" href={site.social.whatsapp} target="_blank" rel="noopener noreferrer"><WhatsAppIcon />Join on WhatsApp</a>
-        </div>
-      )}
+      <ClubEventsTabs items={items} initialToday={today} whatsappUrl={site.social.whatsapp} />
     </>
   );
 }
@@ -191,8 +152,8 @@ export default function Home() {
       <header className="club-wrap club-header">
         <Wordmark />
         <nav aria-label="Main navigation">
-          <a href="#about">About</a>
           <a href="#events">Events</a>
+          <a href="#about">About</a>
           <a href="#community">Community</a>
         </nav>
       </header>
@@ -203,11 +164,9 @@ export default function Home() {
             <div className="club-section-heading">
               <h2 id="events-heading">Club events</h2>
             </div>
-            <div className="club-event-list">
-              <Suspense fallback={<p className="club-event-loading" role="status">Loading club events…</p>}>
-                <Events />
-              </Suspense>
-            </div>
+            <Suspense fallback={<p className="club-event-loading" role="status">Loading club events…</p>}>
+              <Events />
+            </Suspense>
           </section>
           <section className="club-wrap club-section" id="about" aria-labelledby="about-heading">
             <div className="club-section-heading">
