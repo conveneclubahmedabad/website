@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useEffect, useId, useState, useSyncExternalStore } from "react";
-import { ChevronLeft, ChevronRight, Clock, FileText, Images, MapPin, Users, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Clock, FileText, Images, MapPin, Mic, Ticket, Users, X } from "lucide-react";
 import { ClubRevealCard } from "@/components/ClubScrollReveal";
 import { WhatsAppIcon } from "@/components/SocialIcons";
 import type { ClubEvent } from "@/lib/club-events";
@@ -100,7 +100,6 @@ function EventLightbox({
             </button>
           )}
         </div>
-        <p className="club-lightbox-caption">{currentAlt}</p>
       </div>
     </div>
   );
@@ -191,7 +190,7 @@ function MeetupCard({
         <time className="club-kicker" dateTime={dateIso}>{dateLabel}</time>
         <h3>{event.title}</h3>
 
-        {(timeLabel || event.venue || event.access) && (
+        {(timeLabel || event.venue || event.access || event.speakers || event.entryFee !== undefined) && (
           <ul className="club-event-meta">
             {timeLabel && <li><Clock aria-hidden="true" /><span>{timeLabel}</span></li>}
             {event.venue && (
@@ -207,6 +206,8 @@ function MeetupCard({
                 </span>
               </li>
             )}
+            {event.speakers && <li><Mic aria-hidden="true" /><span>{event.speakers}</span></li>}
+            {event.entryFee !== undefined && <li><Ticket aria-hidden="true" /><span>{event.entryFee === 0 ? "Free entry" : `Entry ₹${event.entryFee.toLocaleString("en-IN")}`}</span></li>}
             {event.access && <li className="club-event-access"><Users aria-hidden="true" /><span>{event.access}</span></li>}
           </ul>
         )}

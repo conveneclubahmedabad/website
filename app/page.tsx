@@ -56,7 +56,8 @@ function eventJsonLd(events: ClubEvent[]) {
         name: event.title,
         description: event.description,
         startDate: eventIso(event.date, event.startTime),
-        ...(event.endTime ? { endDate: eventIso(event.date, event.endTime) } : {}),
+        // Events are single-day: end on the same date (with the end time when one is set).
+        endDate: eventIso(event.date, event.endTime),
         eventStatus: "https://schema.org/EventScheduled",
         eventAttendanceMode: "https://schema.org/OfflineEventAttendanceMode",
         url: absoluteUrl("/#events"),
@@ -75,7 +76,16 @@ function eventJsonLd(events: ClubEvent[]) {
         },
         ...(event.access ? { audience: { "@type": "Audience", audienceType: event.access } } : {}),
         organizer: { "@type": "Organization", "@id": organizationId, name: site.name, url: absoluteUrl("/") },
-        ...(registerUrl ? { offers: { "@type": "Offer", url: registerUrl, availability: "https://schema.org/InStock" } } : {}),
+        // Registration form when public; otherwise the events section (keeps members-only forms off Google).
+        offers: {
+          "@type": "Offer",
+          url: registerUrl || absoluteUrl("/#events"),
+          availability: "https://schema.org/InStock",
+          ...(event.entryFee !== undefined ? { price: String(event.entryFee), priceCurrency: "INR" } : {}),
+        },
+        performer: event.speakers
+          ? event.speakers.split(",").map((name) => name.trim()).filter(Boolean).map((name) => ({ "@type": "Person", name }))
+          : { "@type": "Organization", "@id": organizationId, name: site.name, url: absoluteUrl("/") },
       };
     }),
   };

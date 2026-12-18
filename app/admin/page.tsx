@@ -20,6 +20,7 @@ const statuses: Record<string, { text: string; tone?: "error" }> = {
   details: { text: "Check the title, date, description, venue, address and access note — one of them is missing or too long.", tone: "error" },
   time: { text: "Use a valid start time. An end time needs a start time and must be later than it.", tone: "error" },
   links: { text: "Map and registration links must be full https:// URLs.", tone: "error" },
+  fee: { text: "Entry fee must be a whole number of rupees (0 for free).", tone: "error" },
   upload: { text: "Use still JPEG, PNG, or WebP photos (4 MB total at most), add alt text for each one, and keep at most three images.", tone: "error" },
   storage: { text: "The event could not be saved. Try again.", tone: "error" },
   stale: { text: "This event changed or no longer exists. The list below is up to date — try again.", tone: "error" },
@@ -62,6 +63,12 @@ function EventFields({ event }: { event?: ClubEvent }) {
       </label>
       <label><span className="club-label">Who can attend <span className="club-hint">shown as a badge</span></span>
         <input name="access" defaultValue={event?.access} maxLength={80} placeholder="Open to Nirma alumni" />
+      </label>
+      <label><span className="club-label">Entry fee (₹) <span className="club-hint">0 = free</span></span>
+        <input name="entryFee" type="number" inputMode="numeric" min={0} max={999999} step={1} defaultValue={event?.entryFee ?? 0} />
+      </label>
+      <label><span className="club-label">Speakers / hosts <span className="club-hint">optional, comma-separated</span></span>
+        <input name="speakers" defaultValue={event?.speakers} maxLength={200} placeholder="Asha Patel, Rohan Shah" />
       </label>
       <label className="club-field-wide"><span className="club-label">Registration link <span className="club-hint">optional — leave blank to hide the Register button</span></span>
         <input name="registerUrl" type="url" inputMode="url" defaultValue={event?.registerUrl} maxLength={500} pattern="https://.*" placeholder="https://forms.gle/…" />

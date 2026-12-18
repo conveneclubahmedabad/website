@@ -409,7 +409,6 @@ html, body { background: var(--club-bg); }
 .club-lightbox-nav { position: absolute; z-index: 2; }
 .club-lightbox-nav--prev { left: .5rem; }
 .club-lightbox-nav--next { right: .5rem; }
-.club-lightbox-caption { color: var(--club-muted); text-align: center; font-size: .9375rem; }
 .club-event figcaption, .club-activities figcaption {
   position: absolute;
   bottom: .65rem;

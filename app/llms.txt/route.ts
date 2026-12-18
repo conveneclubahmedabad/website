@@ -1,4 +1,4 @@
-import { eventDate, eventTimeRange, listPublicEvents, type ClubEvent } from "@/lib/club-events";
+import { decemberMeetup, eventDate, eventTimeRange, listPublicEvents, type ClubEvent } from "@/lib/club-events";
 import { absoluteUrl, site } from "@/lib/site";
 
 // llms.txt — a plain Markdown summary for LLMs and AI agents (https://llmstxt.org).
@@ -11,7 +11,9 @@ const eventLine = (event: ClubEvent) => {
     `When: ${when} (IST)`,
     where && `Where: ${where}${event.mapUrl ? ` (map: ${event.mapUrl})` : ""}`,
     event.access && `Who: ${oneLine(event.access)}`,
-    event.registerUrl && `Register: ${event.registerUrl}`,
+    event.speakers && `Speakers: ${oneLine(event.speakers)}`,
+    event.entryFee !== undefined && `Entry: ${event.entryFee === 0 ? "free" : `₹${event.entryFee}`}`,
+    event.registerUrl && event.id !== decemberMeetup.id && `Register: ${event.registerUrl}`,
   ].filter(Boolean).join(". ");
   return `- [${oneLine(event.title)}](${absoluteUrl("/#events")}): ${details}. ${oneLine(event.description)}`;
 };

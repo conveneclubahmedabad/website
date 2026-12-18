@@ -28,6 +28,10 @@ export type ClubEvent = {
   registerUrl?: string;
   /** Who can attend, e.g. "Open to Nirma alumni" */
   access?: string;
+  /** Entry fee in rupees; 0 = free. Undefined = not stated yet. */
+  entryFee?: number;
+  /** Speakers / hosts, comma-separated, e.g. "Asha Patel, Rohan Shah" */
+  speakers?: string;
   /** Archived: hidden from the public site, still editable in the manager */
   removed?: boolean;
   /** Permanently deleted (only used as a tombstone for the built-in seed event) */
@@ -134,6 +138,7 @@ export async function listEvents(includeRemoved = false) {
             ? decemberMeetup.description
             : savedSeed.description,
         images: savedSeed.images.length ? savedSeed.images : decemberMeetup.images,
+        // Upgrade the previously published form URL while preserving later manager edits.
         registerUrl: eventRegistrationUrl(savedSeed),
       }
     : decemberMeetup;
